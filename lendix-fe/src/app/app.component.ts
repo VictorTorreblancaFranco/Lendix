@@ -1580,8 +1580,8 @@ export class AppComponent {
     this.savingOwnerLoan.set(true);
     Swal.fire({ title: "Creando préstamo del propietario", text: "Interés 0% · guardando...", allowOutsideClick: false, didOpen: () => Swal.showLoading() });
     const value = this.ownerLoanForm.getRawValue();
-    this.http.post("/api/v1/loans", { ...value, interestRate: 0, ratePeriod: "TOTAL", disbursementDate: new Date().toISOString().slice(0, 10), requestId: crypto.randomUUID() }).subscribe({
-      next: () => { this.savingOwnerLoan.set(false); this.ownerLoanForm.reset({ customerId: "", principal: null as any, termCount: 1, paymentFrequency: "MONTHLY", firstDueDate: new Date().toISOString().slice(0, 10) }); this.load(); Swal.fire("Préstamo creado", "Se registró sin intereses.", "success"); },
+    this.http.post("/api/v1/loans", { ...value, termCount: 1, paymentFrequency: "MONTHLY", interestRate: 0, ratePeriod: "TOTAL", disbursementDate: new Date().toISOString().slice(0, 10), requestId: crypto.randomUUID() }).subscribe({
+      next: () => { this.savingOwnerLoan.set(false); this.ownerLoanForm.reset({ customerId: "", principal: null as any, firstDueDate: new Date().toISOString().slice(0, 10) }); this.load(); Swal.fire("Préstamo creado", "Se registró sin intereses y con abonos libres.", "success"); },
       error: (e) => { this.savingOwnerLoan.set(false); Swal.fire("No se pudo guardar", e?.error?.message || "Revisa los datos.", "error"); },
     });
   }
