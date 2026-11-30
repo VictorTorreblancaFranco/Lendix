@@ -510,6 +510,9 @@ public class LendixApiController {
                    COALESCE((SELECT total_capital FROM capital_settings WHERE id=TRUE),10000) AS total_capital,
                    COALESCE((SELECT SUM(principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) AS capital_placed,
                    COALESCE((SELECT SUM(amount) FROM payments),0) AS collected,
+                   COALESCE((SELECT SUM(principal_paid) FROM payments),0) AS principal_collected,
+                   COALESCE((SELECT SUM(interest_paid) FROM payments),0) AS interest_collected,
+                   (SELECT COUNT(*) FROM payments) AS payment_count,
                    COALESCE((SELECT SUM(outstanding_principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) AS outstanding,
                    COALESCE((SELECT total_capital FROM capital_settings WHERE id=TRUE),10000) -
                    COALESCE((SELECT SUM(principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) +

@@ -241,7 +241,8 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                     >→
                   </button>
                 </section>
-              </div></ng-container
+              </div>
+              <section class="panel collection-summary"><h2>Cobranza real</h2><p>{{ paymentCount() }} pagos registrados · {{ principalCollected() }} de capital recuperado · {{ interestCollected() }} de intereses cobrados.</p><p>Saldo pendiente de cobrar: <strong>{{ outstanding() }}</strong> · Clientes activos: <strong>{{ clients() }}</strong> · Préstamos vencidos: <strong>{{ overdue() }}</strong></p></section></ng-container
             >
             <section *ngSwitchCase="'customers'" class="module">
               <div class="heading">
@@ -886,6 +887,9 @@ export class AppComponent {
   placed = signal("S/ 0.00");
   collected = signal("S/ 0.00");
   available = signal("S/ 0.00");
+  paymentCount = signal(0);
+  principalCollected = signal("S/ 0.00");
+  interestCollected = signal("S/ 0.00");
   outstanding = signal("S/ 0.00");
   overdue = signal(0);
   customers = signal<any[]>([]);
@@ -1062,6 +1066,9 @@ export class AppComponent {
         this.placed.set(this.money(d.capital_placed));
         this.collected.set(this.money(d.collected));
         this.available.set(this.money(d.available_capital));
+        this.paymentCount.set(+d.payment_count || 0);
+        this.principalCollected.set(this.money(d.principal_collected));
+        this.interestCollected.set(this.money(d.interest_collected));
         this.outstanding.set(this.money(d.outstanding));
         this.overdue.set(+d.overdue_loans || 0);
       },
