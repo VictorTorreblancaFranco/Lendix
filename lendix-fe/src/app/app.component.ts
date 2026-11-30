@@ -95,6 +95,10 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
               (click)="section.set('loans')"
               >◈ &nbsp;Préstamos</a
             ><a
+              [class.active]="section() === 'owner-loans'"
+              (click)="section.set('owner-loans')"
+              >♢ &nbsp;Préstamos propietarios</a
+            ><a
               [class.active]="section() === 'history'"
               (click)="section.set('history')"
               >▤ &nbsp;Historial</a
@@ -620,6 +624,10 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 </div>
               </section>
             </section>
+            <section *ngSwitchCase="'owner-loans'" class="module">
+              <div class="heading"><div><small>SOLO PROPIETARIOS</small><h1>Préstamos sin intereses</h1><p>Registra préstamos personales de Victor y Marcos con abonos parciales.</p></div></div>
+              <section class="panel owner-loans-panel"><form [formGroup]="ownerLoanForm" (ngSubmit)="createOwnerLoan()" class="form-grid"><label>Propietario<select formControlName="customerId"><option value="">Selecciona propietario</option><option *ngFor="let c of ownerCustomers()" [value]="c.id">{{c.full_name}}</option></select></label><label>Monto<input type="number" min="1" formControlName="principal"></label><label>Cuotas<input type="number" min="1" formControlName="termCount"></label><label>Frecuencia<select formControlName="paymentFrequency"><option value="MONTHLY">Mensual</option><option value="WEEKLY">Semanal</option><option value="DAILY">Diaria</option></select></label><label>Primera fecha<input type="date" formControlName="firstDueDate"></label><button class="primary" [disabled]="ownerLoanForm.invalid || savingOwnerLoan()">{{ savingOwnerLoan() ? 'Guardando...' : 'Crear préstamo sin intereses' }}</button></form><h2>Préstamos de propietarios</h2><p>Solo Victor y Marcos · interés 0%</p><div class="table"><div class="row head"><span>Propietario</span><span>Capital</span><span>Saldo</span><span>Estado</span></div><div class="row" *ngFor="let l of ownerLoans()"><span>{{l.full_name}}</span><span>{{money(l.principal)}}</span><span>{{money(l.outstanding_principal)}}</span><span class="status">0% · {{l.status}}</span></div><p *ngIf="!ownerLoans().length">No hay préstamos de propietarios registrados.</p></div></section>
+            </section>
             <section *ngSwitchCase="'capital'" class="module">
               <div class="heading">
                 <div>
@@ -894,6 +902,7 @@ export class AppComponent {
   overdue = signal(0);
   customers = signal<any[]>([]);
   loans = signal<any[]>([]);
+  ownerLoans = signal<any[]>([]);
   history = signal<any[]>([]);
   paymentHistory = signal<any[]>([]);
   capitalContributions = signal<any[]>([]);
@@ -905,6 +914,7 @@ export class AppComponent {
   showCapital = signal(false);
   savingCustomer = signal(false);
   savingLoan = signal(false);
+  savingOwnerLoan = signal(false);
   savingCapital = signal(false);
   loanError = signal("");
   selectedLoan = signal<any>(null);
@@ -931,6 +941,13 @@ export class AppComponent {
       new Date(Date.now() + 2592000000).toISOString().slice(0, 10),
       [Validators.required],
     ],
+  });
+  ownerLoanForm = this.fb.nonNullable.group({
+    customerId: ["", [Validators.required]],
+    principal: [null as any, [Validators.required, Validators.min(1)]],
+    termCount: [1, [Validators.required, Validators.min(1)]],
+    paymentFrequency: ["MONTHLY", [Validators.required]],
+    firstDueDate: [new Date().toISOString().slice(0, 10), [Validators.required]],
   });
   paymentForm = this.fb.nonNullable.group({
     loanId: ["", [Validators.required]],
@@ -1078,7 +1095,11 @@ export class AppComponent {
     this.http
       .get<any[]>("/api/v1/loans?status=ACTIVE")
       .subscribe({
-        next: (d) => this.loans.set(d.filter((x) => x.status !== "PAID")),
+        next: (d) => {
+          const active = d.filter((x) => x.status !== "PAID");
+          this.loans.set(active);
+          this.ownerLoans.set(active.filter((x) => this.isOwnerName(x.full_name)));
+        },
         error: () => {},
       });
     this.http
@@ -1545,6 +1566,23 @@ export class AppComponent {
         this.loanError.set(message);
         Swal.fire("No se pudo crear", message, "error");
       },
+    });
+  }
+  ownerCustomers() {
+    return this.customers().filter((c) => this.isOwnerName(c.full_name));
+  }
+  isOwnerName(value: any) {
+    const normalized = String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+    return (normalized.startsWith("victor ") || normalized.startsWith("marcos ")) && normalized.includes("torreblanca");
+  }
+  createOwnerLoan() {
+    if (this.ownerLoanForm.invalid || this.savingOwnerLoan()) return;
+    this.savingOwnerLoan.set(true);
+    Swal.fire({ title: "Creando préstamo del propietario", text: "Interés 0% · guardando...", allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    const value = this.ownerLoanForm.getRawValue();
+    this.http.post("/api/v1/loans", { ...value, interestRate: 0, ratePeriod: "TOTAL", disbursementDate: new Date().toISOString().slice(0, 10), requestId: crypto.randomUUID() }).subscribe({
+      next: () => { this.savingOwnerLoan.set(false); this.ownerLoanForm.reset({ customerId: "", principal: null as any, termCount: 1, paymentFrequency: "MONTHLY", firstDueDate: new Date().toISOString().slice(0, 10) }); this.load(); Swal.fire("Préstamo creado", "Se registró sin intereses.", "success"); },
+      error: (e) => { this.savingOwnerLoan.set(false); Swal.fire("No se pudo guardar", e?.error?.message || "Revisa los datos.", "error"); },
     });
   }
   syncFirstDueDate() {

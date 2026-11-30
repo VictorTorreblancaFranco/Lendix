@@ -95,6 +95,12 @@ public class LendixApiController {
     public Mono<Map<String,Object>> createLoan(@RequestBody LoanRequest r) {
         if (r.customerId() == null || r.principal() == null || r.principal().signum() <= 0 || r.interestRate() == null || r.termCount() == null || r.termCount() < 1 || r.termCount() > 365)
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Condiciones del préstamo inválidas"));
+        Mono<Boolean> ownerCheck = r.interestRate().signum() != 0 ? Mono.just(true) : db.sql("SELECT lower(regexp_replace(trim(full_name), '\\s+', ' ', 'g')) AS name FROM customers WHERE id=:id").bind("id", r.customerId()).fetch().one().map(row -> {
+            String name = String.valueOf(row.get("name"));
+            return (name.startsWith("victor ") || name.startsWith("marcos ")) && name.contains("torreblanca");
+        }).defaultIfEmpty(false);
+        return ownerCheck.flatMap(ownerAllowed -> {
+        if (!ownerAllowed) return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Los préstamos sin intereses solo están disponibles para Victor Torreblanca y Marcos Torreblanca"));
         String ratePeriod = r.ratePeriod() == null ? "MONTHLY" : r.ratePeriod();
         String frequency = r.paymentFrequency() == null ? "MONTHLY" : r.paymentFrequency();
         LocalDate disbursement = r.disbursementDate() == null ? LocalDate.now() : r.disbursementDate();
@@ -112,6 +118,7 @@ public class LendixApiController {
                     if (count != null && count.longValue() > 0) return Mono.just(loan);
                     return createInstallments(loan, r, interest).then(db.sql("INSERT INTO audit_log(action,entity_type,entity_id,details) VALUES('CREATE','LOAN',:id,:details)").bind("id", loan.get("id")).bind("details", "Préstamo creado").fetch().rowsUpdated()).thenReturn(loan);
                 }));
+        });
     }
 
     private Mono<Void> createInstallments(Map<String,Object> loan, LoanRequest r, BigDecimal interest) {
