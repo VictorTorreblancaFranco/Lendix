@@ -173,29 +173,29 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 <article>
                   <i>◉</i
                   ><span
-                    >Capital colocado<strong>{{ capital() }}</strong
-                    ><em>↑ 0% vs. mes anterior</em></span
+                    >Capital total<strong>{{ capital() }}</strong
+                    ><em>Capital general configurado</em></span
                   >
                 </article>
                 <article>
                   <i class="purple">◒</i
                   ><span
-                    >Por cobrar<strong>{{ outstanding() }}</strong
-                    ><em>Cartera activa</em></span
+                    >Capital prestado<strong>{{ placed() }}</strong
+                    ><em>Desembolsado en préstamos</em></span
                   >
                 </article>
                 <article>
                   <i class="orange">♙</i
                   ><span
-                    >Clientes activos<strong>{{ clients() }}</strong
-                    ><em>Base de clientes</em></span
+                    >Total cobrado<strong>{{ collected() }}</strong
+                    ><em>Pagos recibidos</em></span
                   >
                 </article>
                 <article>
                   <i class="red">!</i
                   ><span
-                    >Vencidos<strong>{{ overdue() }}</strong
-                    ><em>Requieren atención</em></span
+                    >Capital disponible<strong>{{ available() }}</strong
+                    ><em>Se actualiza con cada pago</em></span
                   >
                 </article>
               </div>
@@ -624,7 +624,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 <div>
                   <small>CONTROL DE CAPITAL</small>
                   <h1>Aportes de capital</h1>
-                  <p>Registra quién puso dinero y cuánto queda por devolver.</p>
+                  <p>Capital general de S/ 10,000 con aportes separados de Victor y Marcos.</p>
                 </div>
                 <button
                   class="primary"
@@ -639,12 +639,12 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                   ><strong>{{ money(capitalTotal("GENERAL")) }}</strong>
                 </article>
                 <article>
-                  <small>MI APORTE</small
+                  <small>VICTOR</small
                   ><strong>{{ money(capitalTotal("VICTOR")) }}</strong>
                 </article>
                 <article>
-                  <small>MI HERMANO</small
-                  ><strong>{{ money(capitalTotal("HERMANO")) }}</strong>
+                  <small>MARCOS</small
+                  ><strong>{{ money(capitalTotal("MARCOS")) }}</strong>
                 </article>
               </section>
               <section class="panel">
@@ -657,8 +657,8 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                   <label
                     >Tipo de dinero<select formControlName="contributor">
                       <option value="GENERAL">Dinero general</option>
-                      <option value="VICTOR">Mi aporte</option>
-                      <option value="HERMANO">Aporte de mi hermano</option>
+                      <option value="VICTOR">Aporte de Victor</option>
+                      <option value="MARCOS">Aporte de Marcos</option>
                     </select></label
                   ><label
                     >Monto aportado
@@ -883,6 +883,9 @@ export class AppComponent {
   accountMenu = signal(false);
   clients = signal(0);
   capital = signal("S/ 0.00");
+  placed = signal("S/ 0.00");
+  collected = signal("S/ 0.00");
+  available = signal("S/ 0.00");
   outstanding = signal("S/ 0.00");
   overdue = signal(0);
   customers = signal<any[]>([]);
@@ -1055,7 +1058,10 @@ export class AppComponent {
     this.http.get<any>("/api/v1/dashboard").subscribe({
       next: (d) => {
         this.clients.set(+d.active_customers || 0);
-        this.capital.set(this.money(d.capital_placed));
+        this.capital.set(this.money(d.total_capital));
+        this.placed.set(this.money(d.capital_placed));
+        this.collected.set(this.money(d.collected));
+        this.available.set(this.money(d.available_capital));
         this.outstanding.set(this.money(d.outstanding));
         this.overdue.set(+d.overdue_loans || 0);
       },
@@ -1857,9 +1863,9 @@ export class AppComponent {
   }
   contributorLabel(value: any) {
     return value === "VICTOR"
-      ? "Mi aporte"
-      : value === "HERMANO"
-        ? "Aporte de mi hermano"
+      ? "Aporte de Victor"
+      : value === "MARCOS" || value === "HERMANO"
+        ? "Aporte de Marcos"
         : "Dinero general";
   }
   capitalTotal(contributor: string) {

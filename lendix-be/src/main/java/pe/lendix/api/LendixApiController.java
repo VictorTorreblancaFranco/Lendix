@@ -290,18 +290,30 @@ public class LendixApiController {
 
     @GetMapping("/capital-contributions/summary")
     public Flux<Map<String,Object>> capitalContributionSummary() {
-        return db.sql("SELECT contributor,COALESCE(SUM(amount),0) AS contributed,COALESCE(SUM(returned_amount),0) AS returned,COALESCE(SUM(amount-returned_amount),0) AS pending FROM capital_contributions GROUP BY contributor ORDER BY contributor").fetch().all();
+        return db.sql("""
+                SELECT contributor,COALESCE(SUM(contributed),0) AS contributed,
+                       COALESCE(SUM(returned),0) AS returned,COALESCE(SUM(pending),0) AS pending
+                FROM (
+                    SELECT CASE WHEN contributor='HERMANO' THEN 'MARCOS' ELSE contributor END AS contributor,
+                           amount AS contributed, returned_amount AS returned, amount-returned_amount AS pending
+                    FROM capital_contributions
+                    WHERE contributor <> 'GENERAL'
+                    UNION ALL
+                    SELECT 'GENERAL', total_capital, 0, total_capital FROM capital_settings WHERE id=TRUE
+                ) normalized
+                GROUP BY contributor ORDER BY CASE contributor WHEN 'GENERAL' THEN 1 WHEN 'VICTOR' THEN 2 WHEN 'MARCOS' THEN 3 ELSE 4 END
+                """).fetch().all();
     }
 
     @PostMapping("/capital-contributions")
     @ResponseStatus(HttpStatus.CREATED)
     public Mono<Map<String,Object>> createCapitalContribution(@RequestBody CapitalContributionRequest request) {
-        if (request.contributor() == null || !List.of("GENERAL", "VICTOR", "HERMANO").contains(request.contributor().toUpperCase()))
+        if (request.contributor() == null || !List.of("GENERAL", "VICTOR", "MARCOS", "HERMANO").contains(request.contributor().toUpperCase()))
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona un tipo de capital válido"));
         if (request.amount() == null || request.amount().signum() <= 0 || request.amount().scale() > 2)
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "El aporte debe ser un monto positivo"));
         return db.sql("INSERT INTO capital_contributions(contributor,amount,contribution_date,notes) VALUES(:contributor,:amount,:date,:notes) RETURNING id,contributor,amount,contribution_date,returned_amount,(amount-returned_amount) AS pending_amount,notes")
-                .bind("contributor", request.contributor().toUpperCase())
+                .bind("contributor", request.contributor().equalsIgnoreCase("HERMANO") ? "MARCOS" : request.contributor().toUpperCase())
                 .bind("amount", request.amount())
                 .bind("date", request.contributionDate() == null ? LocalDate.now() : request.contributionDate())
                 .bind("notes", request.notes() == null ? "" : request.notes().trim())
@@ -493,7 +505,18 @@ public class LendixApiController {
     }
 
     @GetMapping("/dashboard")
-    public Mono<Map<String,Object>> dashboard() { return db.sql("SELECT COUNT(*) FILTER (WHERE active) AS active_customers, COALESCE((SELECT SUM(principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) AS capital_placed, COALESCE((SELECT SUM(outstanding_principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) AS outstanding, COUNT(*) FILTER (WHERE status='OVERDUE') AS overdue_loans FROM customers c LEFT JOIN loans l ON false").fetch().one(); }
+    public Mono<Map<String,Object>> dashboard() { return db.sql("""
+            SELECT COUNT(*) FILTER (WHERE active) AS active_customers,
+                   COALESCE((SELECT total_capital FROM capital_settings WHERE id=TRUE),10000) AS total_capital,
+                   COALESCE((SELECT SUM(principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) AS capital_placed,
+                   COALESCE((SELECT SUM(amount) FROM payments),0) AS collected,
+                   COALESCE((SELECT SUM(outstanding_principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) AS outstanding,
+                   COALESCE((SELECT total_capital FROM capital_settings WHERE id=TRUE),10000) -
+                   COALESCE((SELECT SUM(principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) +
+                   COALESCE((SELECT SUM(amount) FROM payments),0) AS available_capital,
+                   (SELECT COUNT(*) FROM loans WHERE status='OVERDUE') AS overdue_loans
+            FROM customers
+            """).fetch().one(); }
 
     public record CustomerRequest(String fullName, String dni, String phone, String email, String address, String notes) {}
     public record LoanRequest(UUID customerId, BigDecimal principal, BigDecimal interestRate, String ratePeriod, Integer termCount, String paymentFrequency, LocalDate disbursementDate, LocalDate firstDueDate, String notes, String requestId) {}
