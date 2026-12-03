@@ -579,12 +579,12 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                         ><button
                           type="button"
                           class="status pay-action icon-action"
-                          data-tooltip="Registrar pago"
-                          aria-label="Registrar pago"
+                          data-tooltip="Registrar abono o adelanto"
+                          aria-label="Registrar abono o adelanto"
                           *ngIf="i.status !== 'PAID'"
                           (click)="payInstallment(i)"
                         >
-                          Registrar pago</button
+                          Abonar cuota</button
                         ><button
                           type="button"
                           class="status pay-action icon-action"
@@ -1739,8 +1739,8 @@ export class AppComponent {
     const amount = Number(i.amount_due) - Number(i.amount_paid || 0);
     const loan = this.selectedLoan();
     Swal.fire({
-      title: "Registrar pago",
-      text: "¿Cuánto está pagando el cliente por esta cuota?",
+      title: "Registrar abono o adelanto",
+      text: "Puedes pagar una parte o toda la cuota. El saldo restante quedará pendiente.",
       html:
         '<input id="swal-amount" class="swal2-input" type="number" min="1" step="1" value="' +
         amount +
