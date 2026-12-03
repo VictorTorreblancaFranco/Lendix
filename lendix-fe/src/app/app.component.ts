@@ -198,8 +198,8 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 <article>
                   <i class="red">!</i
                   ><span
-                    >Capital disponible<strong>{{ available() }}</strong
-                    ><em>Se actualiza con cada pago</em></span
+                    >Dinero estimado en banca<strong>{{ bankBalance() }}</strong
+                    ><em>Capital total − prestado + cobrado</em></span
                   >
                 </article>
               </div>
@@ -896,6 +896,7 @@ export class AppComponent {
   placed = signal("S/ 0.00");
   collected = signal("S/ 0.00");
   available = signal("S/ 0.00");
+  bankBalance = signal("S/ 0.00");
   paymentCount = signal(0);
   principalCollected = signal("S/ 0.00");
   interestCollected = signal("S/ 0.00");
@@ -1084,6 +1085,7 @@ export class AppComponent {
         this.placed.set(this.money(d.capital_placed));
         this.collected.set(this.money(d.collected));
         this.available.set(this.money(d.available_capital));
+        this.bankBalance.set(this.money(d.bank_balance ?? d.available_capital));
         this.paymentCount.set(+d.payment_count || 0);
         this.principalCollected.set(this.money(d.principal_collected));
         this.interestCollected.set(this.money(d.interest_collected));

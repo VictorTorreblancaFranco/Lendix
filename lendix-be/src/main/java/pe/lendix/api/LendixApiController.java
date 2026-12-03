@@ -524,6 +524,9 @@ public class LendixApiController {
                    COALESCE((SELECT total_capital FROM capital_settings WHERE id=TRUE),10000) -
                    COALESCE((SELECT SUM(principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) +
                    COALESCE((SELECT SUM(amount) FROM payments),0) AS available_capital,
+                   COALESCE((SELECT total_capital FROM capital_settings WHERE id=TRUE),10000) -
+                   COALESCE((SELECT SUM(principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) +
+                   COALESCE((SELECT SUM(amount) FROM payments),0) AS bank_balance,
                    (SELECT COUNT(*) FROM loans WHERE status='OVERDUE') AS overdue_loans
             FROM customers
             """).fetch().one(); }
