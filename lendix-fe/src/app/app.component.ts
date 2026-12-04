@@ -209,6 +209,13 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                     ><em>Intereses cobrados hasta hoy</em></span
                   >
                 </article>
+                <article>
+                  <i class="purple">∑</i
+                  ><span
+                    >Ganancia al finalizar<strong>{{ projectedProfit() }}</strong
+                    ><em>Si todos terminan de pagar</em></span
+                  >
+                </article>
               </div>
               <div class="columns">
                 <section class="panel chart">
@@ -905,6 +912,7 @@ export class AppComponent {
   available = signal("S/ 0.00");
   bankBalance = signal("S/ 0.00");
   profit = signal("S/ 0.00");
+  projectedProfit = signal("S/ 0.00");
   paymentCount = signal(0);
   principalCollected = signal("S/ 0.00");
   interestCollected = signal("S/ 0.00");
@@ -1095,6 +1103,7 @@ export class AppComponent {
         this.available.set(this.money(d.available_capital));
         this.bankBalance.set(this.money(d.bank_balance ?? d.available_capital));
         this.profit.set(this.money(d.interest_collected));
+        this.projectedProfit.set(this.money(d.projected_profit));
         this.paymentCount.set(+d.payment_count || 0);
         this.principalCollected.set(this.money(d.principal_collected));
         this.interestCollected.set(this.money(d.interest_collected));
