@@ -2,6 +2,7 @@ import { CommonModule } from "@angular/common";
 import {
   ChangeDetectionStrategy,
   Component,
+  effect,
   inject,
   signal,
 } from "@angular/core";
@@ -982,7 +983,9 @@ export class AppComponent {
     notes: [""],
   });
   constructor() {
-    if (this.loggedIn()) this.load();
+    effect(() => {
+      if (this.loggedIn()) this.load();
+    });
   }
   login() {
     const v = this.loginForm.getRawValue();
@@ -994,7 +997,6 @@ export class AppComponent {
       );
       localStorage.setItem("lendix_auth", btoa(`${v.username}:${v.password}`));
       this.loggedIn.set(true);
-      this.load();
     } else this.loginError.set("Usuario o contraseña incorrectos.");
   }
   search() {
@@ -1112,10 +1114,16 @@ export class AppComponent {
       },
       error: () => {},
     });
-    this.loadCustomers();
-    this.http
-      .get<any[]>("/api/v1/loans?status=ACTIVE")
-      .subscribe({
+    this.loadSection(this.section());
+  }
+  loadSection(section: string) {
+    if (section === "customers") {
+      this.loadCustomers();
+      return;
+    }
+    if (section === "loans" || section === "owner-loans" || section === "payments") {
+      this.loadCustomers();
+      this.http.get<any[]>("/api/v1/loans?status=ACTIVE").subscribe({
         next: (d) => {
           const active = d.filter((x) => x.status !== "PAID");
           this.loans.set(active);
@@ -1123,17 +1131,17 @@ export class AppComponent {
         },
         error: () => {},
       });
-    this.http
-      .get<any[]>("/api/v1/loans")
-      .subscribe({
-        next: (d) =>
-          this.history.set(
-            d.filter((x) => x.status === "PAID" || x.status === "CANCELLED"),
-          ),
+      if (section === "payments") this.loadPayments();
+      return;
+    }
+    if (section === "history") {
+      this.http.get<any[]>("/api/v1/loans").subscribe({
+        next: (d) => this.history.set(d.filter((x) => x.status === "PAID" || x.status === "CANCELLED")),
         error: () => {},
       });
-    this.loadPayments();
-    this.loadCapital();
+      return;
+    }
+    if (section === "capital") this.loadCapital();
   }
   loadPayments() {
     this.http

@@ -33,10 +33,11 @@ gcloud run deploy "$SERVICE" \
   --region "$REGION" \
   --platform managed \
   --allow-unauthenticated \
-  --min 0 \
+  --min 1 \
   --max 1 \
   --memory 512Mi \
   --cpu 1 \
+  --cpu-boost \
   --concurrency 40 \
   --timeout 120 \
   --set-env-vars="LENDIX_AUTH_REQUIRED=true,LENDIX_ADMIN_USERNAME=admin,LENDIX_ADMIN_PASSWORD=${LENDIX_ADMIN_PASSWORD},LENDIX_FRONTEND_ORIGIN=${LENDIX_FRONTEND_ORIGIN},DB_URL=${DB_URL},DB_USERNAME=${DB_USERNAME},DB_PASSWORD=${DB_PASSWORD},FLYWAY_URL=${FLYWAY_URL},FLYWAY_USER=${FLYWAY_USER},FLYWAY_PASSWORD=${FLYWAY_PASSWORD}"
