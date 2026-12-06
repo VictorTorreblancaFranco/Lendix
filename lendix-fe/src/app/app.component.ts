@@ -332,7 +332,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                   </select>
                 </div>
                 <p>{{ filteredCustomers().length }} registros encontrados</p>
-                <div class="table">
+                <div class="table customer-table">
                   <div class="row head">
                     <span>Cliente</span><span>DNI</span><span>Teléfono</span
                     ><span>Score crediticio</span><span>Acciones</span>
@@ -781,7 +781,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 </div>
               </section>
             </section>
-            <section *ngSwitchCase="'payments'" class="module">
+            <section *ngSwitchCase="'payments'" class="module payments-module">
               <div class="heading">
                 <div>
                   <small>GESTIÓN</small>

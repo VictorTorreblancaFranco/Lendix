@@ -72,3 +72,31 @@ html,body{min-height:100%;background:var(--bg)}
   .module>.panel>.table{overflow-x:auto;overflow-y:visible;flex:none}
   .module>.panel>.table>.row{min-width:660px}
 }
+
+/* Compact desktop rhythm: use the available height instead of pushing content below the fold. */
+@media(min-width:761px){
+  .main>header{height:56px;padding:0 28px}
+  .top-right{gap:12px;font-size:12px}
+  .top-right button,.header-icon{font-size:18px}
+  .top-right .user{font-size:12px}
+  .content{padding:20px 36px 24px}
+  .heading{margin-bottom:14px;gap:14px}
+  .heading>div>small{font-size:10px}
+  .heading h1{font-size:32px;margin:4px 0 3px}
+  .heading p{font-size:14px}
+  .primary{padding:11px 16px}
+  .panel{padding:20px;border-radius:16px}
+  .panel h2{font-size:17px;margin-bottom:5px}
+  .module>.panel{margin-bottom:12px}
+  .module>.panel:last-child{margin-bottom:0}
+  .payments-module>.panel:first-of-type{flex:0 0 auto}
+  .payments-module>.payment-history-panel{flex:1 1 auto}
+  .customer-table{overflow-x:hidden!important}
+  .customer-table .row{grid-template-columns:minmax(180px,1.8fr) .9fr 1fr 1.1fr minmax(150px,1.1fr);gap:10px;padding:13px 8px}
+  .customer-actions{gap:4px}
+  .customer-actions .icon-action,.customer-actions button{width:30px;height:29px}
+  .payment-table{overflow-x:hidden!important}
+  .payment-table .row{min-width:0;grid-template-columns:minmax(150px,1.5fr) .9fr .8fr .9fr 1fr minmax(128px,1.1fr);gap:8px;padding:13px 8px}
+  .payment-actions{gap:4px}
+  .payment-actions .icon-action{width:30px;height:29px}
+}
