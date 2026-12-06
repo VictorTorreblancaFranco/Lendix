@@ -180,9 +180,9 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.content::-webkit-scrollbar,.tab
 @media(max-width:760px){.report-grid{grid-template-columns:1fr}.report-card-wide{grid-row:auto}.report-metrics{grid-template-columns:1fr 1fr}.reports-module{overflow:visible!important}}
 
 @media(min-width:761px){
-  .reports-module{display:flex;flex-direction:column;overflow:hidden!important}
+  .reports-module{display:flex;flex-direction:column;overflow-y:auto!important;overflow-x:hidden!important;scrollbar-width:none}
   .reports-module>.heading{flex:0 0 auto}
-  .reports-module>.report-grid{flex:1 1 auto;min-height:0;grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr);grid-template-rows:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:12px;overflow:hidden}
+  .reports-module>.report-grid{flex:0 0 auto;min-height:0;grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr);grid-template-rows:none;grid-auto-rows:auto;gap:12px;overflow:visible}
   .reports-module .report-card-wide{grid-row:auto}
   .reports-module .report-card{padding:16px;border-radius:16px}
   .reports-module .report-card h2{font-size:16px}
@@ -196,6 +196,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.content::-webkit-scrollbar,.tab
   .reports-module .report-description{margin-bottom:5px!important}
   .reports-module .report-empty{margin-top:8px}
 }
+.reports-module::-webkit-scrollbar{display:none;width:0;height:0}
 
 /* Modal forms and segmented filters */
 .form-modal-backdrop{position:fixed;inset:0;z-index:60;background:rgba(6,31,42,.58);display:grid;place-items:center;padding:22px;overflow:auto;backdrop-filter:blur(4px)}
