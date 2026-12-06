@@ -38,3 +38,37 @@ html,body{min-height:100%;background:var(--bg)}
 .owner-loans-panel form label:nth-of-type(3),.owner-loans-panel form label:nth-of-type(4){display:none}.owner-loans-panel form::after{content:'Sin cuotas fijas · registra abonos libres desde Pagos hasta que el saldo llegue a S/ 0.';grid-column:1/-1;background:#f5f2ff;border:1px solid #e5ddff;border-radius:11px;color:#6046cf;padding:12px 14px;margin:8px 0 6px;line-height:1.45;font-size:13px}
 @media(max-width:520px){.customer-toolbar{align-items:stretch;flex-direction:column}.customer-toolbar select{width:100%}}
 .schedule-actions{display:flex;justify-content:flex-end;gap:8px;padding:12px 0}.schedule-export{border:1px solid var(--line);background:#f7f6ff;color:#6046cf;border-radius:9px;padding:8px 12px;font-weight:700;cursor:pointer}.capital-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:18px}.capital-summary article{background:#fff;border:1px solid var(--line);border-radius:15px;padding:18px;display:grid;gap:8px;box-shadow:var(--shadow)}.capital-summary small{color:var(--muted);font-weight:800;letter-spacing:.08em}.capital-summary strong{font:800 22px 'Plus Jakarta Sans'}.capital-table .row{grid-template-columns:1.5fr 1fr 1fr 1fr 1.4fr}.capital-table .pay-action{width:auto}@media(max-width:520px){.capital-summary{grid-template-columns:1fr}.capital-table .row{grid-template-columns:1fr 1fr}.capital-table .row:not(.head)>span:nth-child(5){grid-column:1/-1}}
+
+/* Viewport-first modules: keep the application frame still and scroll only data-heavy areas. */
+@media(min-width:761px){
+  html,body{overflow:hidden}
+  .app-shell aside{background:#fff;color:#667085;border-right:1px solid #e8ebf2;box-shadow:8px 0 28px rgba(31,38,67,.05)}
+  .app-shell aside .brand{color:#18233a}
+  .workspace{border-color:#e4e8f0;background:#fbfcfe}
+  .workspace strong,.profile strong{color:#18233a}
+  .workspace small,.profile small{color:#98a2b3}
+  .app-shell nav>small{color:#98a2b3}
+  .app-shell nav a{color:#667085}
+  .app-shell nav a:hover,.app-shell nav a.active{background:#f0edff;color:#5035d7}
+  .app-shell nav a.active{box-shadow:inset 3px 0 var(--green)}
+  .profile{border-top-color:#e8ebf2}
+  .profile button{color:#98a2b3}
+  .content:has(.module){overflow:hidden}
+  .module{height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+  .module>.heading{flex:0 0 auto}
+  .module>.panel{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+  .module>.panel>.table{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-width:thin}
+  .module>.panel>.capital-table,.module>.panel>.payment-table{overflow:auto}
+  .module>.panel>.form-grid{flex:0 0 auto}
+  .module>.capital-summary{flex:0 0 auto}
+  .module>.panel>h2,.module>.panel>p,.module>.panel>.customer-toolbar{flex:0 0 auto}
+  .module>.panel>.table>p{padding:8px 0}
+}
+
+@media(max-width:760px){
+  body{overflow:auto}
+  .module{height:auto;min-height:calc(100vh - 150px);overflow:visible}
+  .module>.panel{height:auto;max-height:none;overflow:visible}
+  .module>.panel>.table{overflow-x:auto;overflow-y:visible;flex:none}
+  .module>.panel>.table>.row{min-width:660px}
+}
