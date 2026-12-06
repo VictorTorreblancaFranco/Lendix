@@ -34,11 +34,11 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
           <small>BIENVENIDO DE VUELTA</small>
           <h2>Accede a tu panel</h2>
           <p>Ingresa tus credenciales de administrador.</p>
-          <form [formGroup]="loginForm" (ngSubmit)="login()">
+          <form [formGroup]="loginForm" (ngSubmit)="login()" autocomplete="off">
             <label
               >Usuario<input
                 formControlName="username"
-                autocomplete="username"
+                autocomplete="off"
                 placeholder="admin" /></label
             ><label
               >Contraseña
@@ -46,7 +46,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 <input
                   [type]="showPassword() ? 'text' : 'password'"
                   formControlName="password"
-                  autocomplete="current-password"
+                  autocomplete="new-password"
                   placeholder="••••••••"
                 /><button
                   type="button"
@@ -162,12 +162,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                   <h1>Buenos días, Admin <span>👋</span></h1>
                   <p>Este es el estado de tu operación hoy.</p>
                 </div>
-                <button class="primary" (click)="section.set('loans')">
-                  ＋ Nuevo préstamo
-                </button>
-                <button class="secondary report-button" type="button" (click)="openPdfPreview('/api/v1/reports/portfolio.pdf', 'Estado de la cartera')">
-                  Vista previa
-                </button>
+                <div class="heading-actions"><button class="primary" (click)="section.set('loans')">＋ Nuevo préstamo</button><button class="secondary report-button" type="button" (click)="openPdfPreview('/api/v1/reports/portfolio.pdf', 'Estado de la cartera')">Vista previa</button></div>
               </div>
               <div class="stats">
                 <article>
@@ -265,13 +260,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                   <h1>Clientes</h1>
                   <p>Administra la información de tus clientes.</p>
                 </div>
-                <button
-                  class="primary"
-                  (click)="showCustomer.set(!showCustomer())"
-                >
-                  ＋ Nuevo cliente
-                </button>
-                <button class="secondary report-button" type="button" (click)="openPdfPreview('/api/v1/reports/customers.pdf', 'Directorio de clientes')">Vista previa</button>
+                <div class="heading-actions"><button class="primary" (click)="showCustomer.set(!showCustomer())">＋ Nuevo cliente</button><button class="secondary report-button" type="button" (click)="openPdfPreview('/api/v1/reports/customers.pdf', 'Directorio de clientes')">Vista previa</button></div>
               </div>
               <section class="panel">
                 <div *ngIf="showCustomer()" class="form-modal-backdrop" (click)="showCustomer.set(false); cancelCustomerEdit()">
@@ -400,10 +389,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                   <h1>Préstamos</h1>
                   <p>Controla tu cartera y el estado de cada operación.</p>
                 </div>
-                <button class="primary" (click)="showLoan.set(!showLoan())">
-                  ＋ Nuevo préstamo
-                </button>
-                <button class="secondary report-button" type="button" (click)="openPdfPreview('/api/v1/reports/portfolio.pdf', 'Estado de la cartera')">Vista previa</button>
+                <div class="heading-actions"><button class="primary" (click)="showLoan.set(!showLoan())">＋ Nuevo préstamo</button><button class="secondary report-button" type="button" (click)="openPdfPreview('/api/v1/reports/portfolio.pdf', 'Estado de la cartera')">Vista previa</button></div>
               </div>
               <section class="panel">
                 <div *ngIf="showLoan()" class="form-modal-backdrop" (click)="showLoan.set(false)">
@@ -656,13 +642,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                   <h1>Aportes de capital</h1>
                   <p>Capital general de S/ 10,000 con aportes separados de Victor y Marcos.</p>
                 </div>
-                <button
-                  class="primary"
-                  (click)="showCapital.set(!showCapital())"
-                >
-                  ＋ Nuevo aporte
-                </button>
-                <button class="secondary report-button" type="button" (click)="openPdfPreview('/api/v1/reports/capital.pdf', 'Reporte de capital')">Vista previa</button>
+                <div class="heading-actions"><button class="primary" (click)="showCapital.set(!showCapital())">＋ Nuevo aporte</button><button class="secondary report-button" type="button" (click)="openPdfPreview('/api/v1/reports/capital.pdf', 'Reporte de capital')">Vista previa</button></div>
               </div>
               <section class="capital-summary">
                 <article>
