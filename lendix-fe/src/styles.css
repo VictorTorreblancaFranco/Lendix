@@ -100,3 +100,53 @@ html,body{min-height:100%;background:var(--bg)}
   .payment-actions{gap:4px}
   .payment-actions .icon-action{width:30px;height:29px}
 }
+
+/* Coastal palette: deep blue-green navigation with calm mineral surfaces. */
+:root{
+  --ink:#102b36;
+  --muted:#6b8086;
+  --line:#dce7e5;
+  --bg:#eef4f3;
+  --purple:#327986;
+  --purple-dark:#245e69;
+  --purple-soft:#e4f0ef;
+  --green:#77aca4;
+  --green-soft:#e3f2ef;
+  --shadow:0 10px 28px rgba(22,59,68,.08);
+}
+html,body{background:var(--bg)}
+.content{background:var(--bg)}
+.main>header{background:rgba(244,248,247,.96);border-bottom-color:var(--line)}
+.panel,.stats article{background:#fbfcfb;border-color:var(--line);box-shadow:var(--shadow)}
+.primary{background:#327986;box-shadow:0 10px 22px rgba(50,121,134,.24)}
+.primary:hover{background:#245e69;box-shadow:0 13px 26px rgba(50,121,134,.3)}
+.form-grid input,.form-grid select,.form-grid textarea,.login-box input,.search,.customer-toolbar select{background:#fcfdfc;border-color:#cfdfdc}
+.form-grid input:focus,.form-grid select:focus,.form-grid textarea:focus,.login-box input:focus,.search:focus{border-color:#327986;box-shadow:0 0 0 4px #e1f0ee}
+.row{border-bottom-color:#e7efed}
+.row.head{color:#71888e}
+.status{background:#e3f2ef;color:#27766f}
+.app-shell aside{background:#082735;color:#b4c9c9;border-right-color:#123e4b;box-shadow:10px 0 30px rgba(3,27,39,.18)}
+.app-shell aside .brand{color:#f3fbfa}
+.workspace{border-color:#245363;background:#0d3442}
+.workspace strong,.profile strong{color:#f3fbfa}
+.workspace small,.profile small{color:#89a9ad}
+.app-shell nav>small{color:#789da1}
+.app-shell nav a{color:#b4c9c9}
+.app-shell nav a:hover,.app-shell nav a.active{background:#144957;color:#f5fbfa}
+.app-shell nav a.active{box-shadow:inset 3px 0 #77aca4}
+.profile{border-top-color:#1c4b58}
+.profile button{color:#9bb8bb}
+.profile>b,.user>b,.mini{background:#b6d8d2;color:#124752}
+.stats article>i{background:#e3f2ef;color:#27766f}.stats article>i.purple{background:#e4f0ef;color:#327986}
+.stats article>i.orange{background:#f7edda;color:#9d6a1b}.stats article>i.red{background:#fae7e7;color:#b94e55}
+.customer-report,.report-action{background:#e4f0ef!important;color:#327986!important;border-color:#c5dedb!important}
+.owner-loans-panel form::after{background:#e4f0ef;border-color:#c5dedb;color:#327986}
+.paid-status{background:#e4f0ef;color:#327986}
+
+/* Scroll remains available by wheel/trackpad, but its rails stay out of the UI. */
+html,body,.content,.table,.modal-backdrop,.modal-backdrop .table,.module>.panel>.table{
+  scrollbar-width:none;
+  -ms-overflow-style:none;
+}
+html::-webkit-scrollbar,body::-webkit-scrollbar,.content::-webkit-scrollbar,.table::-webkit-scrollbar,
+.modal-backdrop::-webkit-scrollbar,.modal-backdrop .table::-webkit-scrollbar,.module>.panel>.table::-webkit-scrollbar{display:none;width:0;height:0}
