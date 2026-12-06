@@ -278,12 +278,14 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 </button>
               </div>
               <section class="panel">
-                <form
-                  *ngIf="showCustomer()"
-                  [formGroup]="customerForm"
-                  (ngSubmit)="createCustomer()"
-                  class="form-grid"
-                >
+                <div *ngIf="showCustomer()" class="form-modal-backdrop" (click)="showCustomer.set(false); cancelCustomerEdit()">
+                  <section class="form-modal-card" (click)="$event.stopPropagation()">
+                    <div class="form-modal-head"><div><small>GESTIÓN</small><h2>{{ editingCustomer() ? 'Editar cliente' : 'Nuevo cliente' }}</h2><p>Registra los datos principales del cliente.</p></div><button type="button" class="modal-close" aria-label="Cerrar" (click)="showCustomer.set(false); cancelCustomerEdit()">×</button></div>
+                    <form
+                      [formGroup]="customerForm"
+                      (ngSubmit)="createCustomer()"
+                      class="form-grid"
+                    >
                   <label
                     >Nombre completo<input
                       formControlName="fullName"
@@ -319,17 +321,12 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                   >
                     Cancelar
                   </button>
-                </form>
+                    </form>
+                  </section>
+                </div>
                 <div class="customer-toolbar">
                   <h2>{{ customerFilterLabel() }}</h2>
-                  <select
-                    [value]="customerFilter()"
-                    (change)="setCustomerFilter($any($event.target).value)"
-                  >
-                    <option value="active">Activos</option>
-                    <option value="inactive">Inactivos</option>
-                    <option value="all">Todos</option>
-                  </select>
+                  <div class="filter-chips" role="group" aria-label="Filtrar clientes"><button type="button" [class.active]="customerFilter() === 'active'" (click)="setCustomerFilter('active')">Activos</button><button type="button" [class.active]="customerFilter() === 'inactive'" (click)="setCustomerFilter('inactive')">Inactivos</button><button type="button" [class.active]="customerFilter() === 'all'" (click)="setCustomerFilter('all')">Todos</button></div>
                 </div>
                 <p>{{ filteredCustomers().length }} registros encontrados</p>
                 <div class="table customer-table">
@@ -413,12 +410,14 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 </button>
               </div>
               <section class="panel">
-                <form
-                  *ngIf="showLoan()"
-                  [formGroup]="loanForm"
-                  (ngSubmit)="createLoan()"
-                  class="form-grid"
-                >
+                <div *ngIf="showLoan()" class="form-modal-backdrop" (click)="showLoan.set(false)">
+                  <section class="form-modal-card loan-form-modal" (click)="$event.stopPropagation()">
+                    <div class="form-modal-head"><div><small>GESTIÓN</small><h2>Nuevo préstamo</h2><p>Configura capital, tasa y calendario de pago.</p></div><button type="button" class="modal-close" aria-label="Cerrar" (click)="showLoan.set(false)">×</button></div>
+                    <form
+                      [formGroup]="loanForm"
+                      (ngSubmit)="createLoan()"
+                      class="form-grid"
+                    >
                   <label
                     >Cliente<select formControlName="customerId">
                       <option value="">Selecciona cliente</option>
@@ -485,7 +484,9 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                     {{ savingLoan() ? "Guardando..." : "Crear préstamo" }}
                   </button>
                   <div class="error" *ngIf="loanError()">{{ loanError() }}</div>
-                </form>
+                    </form>
+                  </section>
+                </div>
                 <section
                   class="loan-detail modal-backdrop"
                   *ngIf="selectedLoan()"
@@ -641,8 +642,8 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
               </section>
             </section>
             <section *ngSwitchCase="'owner-loans'" class="module">
-              <div class="heading"><div><small>SOLO PROPIETARIOS</small><h1>Préstamos sin intereses</h1><p>Registra préstamos personales de Victor y Marcos con abonos parciales.</p></div></div>
-              <section class="panel owner-loans-panel"><form [formGroup]="ownerLoanForm" (ngSubmit)="createOwnerLoan()" class="form-grid"><label>Propietario<select formControlName="customerId"><option value="">Selecciona propietario</option><option *ngFor="let c of ownerCustomers()" [value]="c.id">{{c.full_name}}</option></select></label><label>Monto<input type="number" min="1" formControlName="principal"></label><label>Cuotas<input type="number" min="1" formControlName="termCount"></label><label>Frecuencia<select formControlName="paymentFrequency"><option value="MONTHLY">Mensual</option><option value="WEEKLY">Semanal</option><option value="DAILY">Diaria</option></select></label><label>Primera fecha<input type="date" formControlName="firstDueDate"></label><button class="primary" [disabled]="ownerLoanForm.invalid || savingOwnerLoan()">{{ savingOwnerLoan() ? 'Guardando...' : 'Crear préstamo sin intereses' }}</button></form><h2>Préstamos de propietarios</h2><p>Solo Victor y Marcos · interés 0%</p><div class="table"><div class="row head"><span>Propietario</span><span>Capital</span><span>Saldo</span><span>Estado</span></div><div class="row" *ngFor="let l of ownerLoans()"><span>{{l.full_name}}</span><span>{{money(l.principal)}}</span><span>{{money(l.outstanding_principal)}}</span><span class="status">0% · {{l.status}}</span></div><p *ngIf="!ownerLoans().length">No hay préstamos de propietarios registrados.</p></div></section>
+              <div class="heading"><div><small>SOLO PROPIETARIOS</small><h1>Préstamos sin intereses</h1><p>Registra préstamos personales de Victor y Marcos con abonos parciales.</p></div><button class="primary" (click)="showOwnerLoan.set(true)">＋ Nuevo préstamo</button></div>
+              <section class="panel owner-loans-panel"><div *ngIf="showOwnerLoan()" class="form-modal-backdrop" (click)="showOwnerLoan.set(false)"><section class="form-modal-card" (click)="$event.stopPropagation()"><div class="form-modal-head"><div><small>SOLO PROPIETARIOS</small><h2>Nuevo préstamo sin intereses</h2><p>Registra un abono libre para Victor o Marcos.</p></div><button type="button" class="modal-close" aria-label="Cerrar" (click)="showOwnerLoan.set(false)">×</button></div><form [formGroup]="ownerLoanForm" (ngSubmit)="createOwnerLoan()" class="form-grid"><label>Propietario<select formControlName="customerId"><option value="">Selecciona propietario</option><option *ngFor="let c of ownerCustomers()" [value]="c.id">{{c.full_name}}</option></select></label><label>Monto<input type="number" min="1" formControlName="principal"></label><label>Cuotas<input type="number" min="1" formControlName="termCount"></label><label>Frecuencia<select formControlName="paymentFrequency"><option value="MONTHLY">Mensual</option><option value="WEEKLY">Semanal</option><option value="DAILY">Diaria</option></select></label><label>Primera fecha<input type="date" formControlName="firstDueDate"></label><button class="primary" [disabled]="ownerLoanForm.invalid || savingOwnerLoan()">{{ savingOwnerLoan() ? 'Guardando...' : 'Crear préstamo sin intereses' }}</button></form></section></div><h2>Préstamos de propietarios</h2><p>Solo Victor y Marcos · interés 0%</p><div class="table"><div class="row head"><span>Propietario</span><span>Capital</span><span>Saldo</span><span>Estado</span></div><div class="row" *ngFor="let l of ownerLoans()"><span>{{l.full_name}}</span><span>{{money(l.principal)}}</span><span>{{money(l.outstanding_principal)}}</span><span class="status">0% · {{l.status}}</span></div><p *ngIf="!ownerLoans().length">No hay préstamos de propietarios registrados.</p></div></section>
             </section>
             <section *ngSwitchCase="'capital'" class="module">
               <div class="heading">
@@ -673,12 +674,14 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 </article>
               </section>
               <section class="panel">
-                <form
-                  *ngIf="showCapital()"
-                  [formGroup]="capitalForm"
-                  (ngSubmit)="createCapitalContribution()"
-                  class="form-grid"
-                >
+                <div *ngIf="showCapital()" class="form-modal-backdrop" (click)="showCapital.set(false)">
+                  <section class="form-modal-card" (click)="$event.stopPropagation()">
+                    <div class="form-modal-head"><div><small>CONTROL DE CAPITAL</small><h2>Nuevo aporte</h2><p>Registra un movimiento de capital.</p></div><button type="button" class="modal-close" aria-label="Cerrar" (click)="showCapital.set(false)">×</button></div>
+                    <form
+                      [formGroup]="capitalForm"
+                      (ngSubmit)="createCapitalContribution()"
+                      class="form-grid"
+                    >
                   <label
                     >Tipo de dinero<select formControlName="contributor">
                       <option value="GENERAL">Dinero general</option>
@@ -710,7 +713,9 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                   >
                     {{ savingCapital() ? "Guardando..." : "Guardar aporte" }}
                   </button>
-                </form>
+                    </form>
+                  </section>
+                </div>
                 <h2>Movimientos de capital</h2>
                 <p>{{ capitalContributions().length }} aportes registrados</p>
                 <div class="table capital-table">
@@ -968,6 +973,7 @@ export class AppComponent {
   editingCustomer = signal<any>(null);
   customerFilter = signal("active");
   showLoan = signal(false);
+  showOwnerLoan = signal(false);
   showCapital = signal(false);
   savingCustomer = signal(false);
   savingLoan = signal(false);
