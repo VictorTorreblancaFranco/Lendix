@@ -775,8 +775,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 </div>
                 <button class="primary" type="button" (click)="showPayment.set(true)">＋ Registrar pago</button>
               </div>
-              <section class="panel">
-                <div *ngIf="showPayment()" class="form-modal-backdrop" (click)="showPayment.set(false)"><section class="form-modal-card payment-form-modal" (click)="$event.stopPropagation()"><div class="form-modal-head"><div><small>COBRANZA</small><h2>Registrar pago</h2><p>Selecciona el préstamo y registra el importe recibido.</p></div><button type="button" class="modal-close" aria-label="Cerrar" (click)="showPayment.set(false)">×</button></div><form [formGroup]="paymentForm" (ngSubmit)="createPayment()" class="form-grid">
+              <div *ngIf="showPayment()" class="form-modal-backdrop" (click)="showPayment.set(false)"><section class="form-modal-card payment-form-modal" (click)="$event.stopPropagation()"><div class="form-modal-head"><div><small>COBRANZA</small><h2>Registrar pago</h2><p>Selecciona el préstamo y registra el importe recibido.</p></div><button type="button" class="modal-close" aria-label="Cerrar" (click)="showPayment.set(false)">×</button></div><form [formGroup]="paymentForm" (ngSubmit)="createPayment()" class="form-grid">
                   <label
                     >Préstamo<select
                       formControlName="loanId"
@@ -805,7 +804,6 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                     Registrar pago
                   </button>
                 </form></section></div>
-              </section>
               <section
                 *ngIf="section() === 'payments'"
                 class="panel payment-history-panel"
