@@ -7,6 +7,7 @@ import {
   signal,
 } from "@angular/core";
 import { HttpClient } from "@angular/common/http";
+import { DomSanitizer, SafeResourceUrl } from "@angular/platform-browser";
 import Swal from "sweetalert2";
 import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
 
@@ -111,15 +112,6 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
               [class.active]="section() == 'capital'"
               (click)="section.set('capital')"
               >◉ &nbsp;Capital</a
-            ><small>ANÁLISIS</small
-            ><a
-              role="button"
-              tabindex="0"
-              [class.active]="section() === 'reports'"
-              (click)="section.set('reports')"
-              data-tooltip="Vista previa de reportes"
-              aria-label="Vista previa de reportes"
-              >▦ &nbsp;Reportes</a
             ><a role="button" tabindex="0" (click)="section.set('settings')"
               >⚙ &nbsp;Configuración</a
             >
@@ -172,6 +164,9 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 </div>
                 <button class="primary" (click)="section.set('loans')">
                   ＋ Nuevo préstamo
+                </button>
+                <button class="secondary report-button" type="button" (click)="openPdfPreview('/api/v1/reports/portfolio.pdf', 'Estado de la cartera')">
+                  Vista previa
                 </button>
               </div>
               <div class="stats">
@@ -369,8 +364,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                         class="icon-action customer-report"
                         data-tooltip="Reporte del cliente en PDF"
                         aria-label="Reporte del cliente en PDF"
-                        href="/api/v1/reports/customers/{{ c.id }}.pdf"
-                        target="_blank"
+                        (click)="openPdfPreview('/api/v1/reports/customers/' + c.id + '.pdf', 'Reporte crediticio · ' + c.full_name)"
                         >▤</a
                       ><button
                         type="button"
@@ -525,7 +519,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                         class="icon-action report-action"
                         data-tooltip="Descargar cronograma PDF"
                         aria-label="Descargar cronograma PDF"
-                        (click)="downloadSchedulePdf()"
+                        (click)="openPdfPreview('/api/v1/loans/' + selectedLoan().id + '/schedule.pdf', 'Cronograma · ' + selectedLoan().full_name)"
                       >
                         ▤</button
                       ><button
@@ -536,6 +530,14 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                         (click)="downloadScheduleImage()"
                       >
                         ▧</button
+                      ><button
+                        type="button"
+                        class="icon-action report-action"
+                        data-tooltip="Vista previa del reporte"
+                        aria-label="Vista previa del reporte"
+                        (click)="openPdfPreview('/api/v1/loans/' + selectedLoan().id + '/report.pdf', 'Reporte del préstamo · ' + selectedLoan().full_name)"
+                      >
+                        ▦</button
                       ><button
                         type="button"
                         class="icon-action danger-button"
@@ -757,8 +759,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 </div>
                 <a
                   class="primary report-button"
-                  href="/api/v1/reports/portfolio.pdf"
-                  target="_blank"
+                  (click)="openPdfPreview('/api/v1/reports/portfolio.pdf', 'Estado de la cartera')"
                   >↓ Descargar reporte</a
                 >
               </div>
@@ -838,12 +839,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                     <h2>Historial de pagos</h2>
                     <p>{{ paymentHistory().length }} movimientos registrados</p>
                   </div>
-                  <a
-                    class="primary report-button"
-                    href="/api/v1/reports/payments.pdf"
-                    target="_blank"
-                    >↓ Descargar PDF</a
-                  >
+                  <button class="primary report-button" type="button" (click)="openPdfPreview('/api/v1/reports/payments.pdf', 'Historial de pagos')">↓ Vista previa</button>
                 </div>
                 <div class="table payment-table">
                   <div class="row head">
@@ -865,7 +861,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                         class="icon-action"
                         data-tooltip="Descargar voucher PDF"
                         aria-label="Descargar voucher PDF"
-                        (click)="downloadPaymentPdf(p.id)"
+                        (click)="openPdfPreview('/api/v1/payments/' + p.id + '/receipt', 'Voucher de pago · ' + p.full_name)"
                       >
                         ▤</button
                       ><button
@@ -895,41 +891,12 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 </div>
               </section>
             </section>
-            <section *ngSwitchCase="'reports'" class="module reports-module">
-              <div class="heading">
-                <div>
-                  <small>ANÁLISIS</small>
-                  <h1>Reportes</h1>
-                  <p>Consulta una vista previa antes de descargar cualquier archivo.</p>
-                </div>
-              </div>
-              <div class="report-grid">
-                <section class="panel report-card report-card-wide">
-                  <div class="report-card-head"><div><small>PORTAFOLIO</small><h2>Estado de la cartera</h2></div><a class="primary report-button" href="/api/v1/reports/portfolio.pdf" target="_blank">↓ PDF</a></div>
-                  <div class="report-metrics"><span><b>{{ activeCustomers().length }}</b> clientes activos</span><span><b>{{ loans().length }}</b> préstamos activos</span><span><b>{{ outstanding() }}</b> saldo pendiente</span></div>
-                  <div class="report-preview-list"><div *ngFor="let l of loans().slice(0, 4)"><strong>{{ l.full_name }}</strong><span>{{ money(l.outstanding_principal) }} pendientes · {{ l.status }}</span></div><p *ngIf="!loans().length">No hay préstamos activos para mostrar.</p></div>
-                </section>
-                <section class="panel report-card">
-                  <div class="report-card-head"><div><small>COBRANZA</small><h2>Historial de pagos</h2></div><a class="primary report-button" href="/api/v1/reports/payments.pdf" target="_blank">↓ PDF</a></div>
-                  <div class="report-highlight"><b>{{ paymentHistory().length }}</b><span>movimientos registrados</span></div>
-                  <div class="report-preview-list compact"><div *ngFor="let p of paymentHistory().slice(0, 4)"><strong>{{ p.full_name }}</strong><span>{{ money(p.amount) }} · {{ formatPaymentDateTime(p) }}</span></div><p *ngIf="!paymentHistory().length">No hay pagos registrados.</p></div>
-                </section>
-                <section class="panel report-card report-risk-card">
-                  <div class="report-card-head"><div><small>ALERTA CREDITICIA</small><h2>Clientes con score bajo</h2></div><span class="risk-count">{{ lowScoreCustomers().length }}</span></div>
-                  <p class="report-description">Clientes que requieren revisión antes de aprobar un nuevo préstamo.</p>
-                  <div class="risk-list"><div *ngFor="let c of lowScoreCustomers()"><span><strong>{{ c.full_name }}</strong><small>{{ customerRisk(c) }}</small></span><b>{{ customerScore(c) }}</b><a [href]="'/api/v1/reports/customers/' + c.id + '.pdf'" target="_blank" aria-label="Descargar reporte crediticio">↓</a></div><p *ngIf="!lowScoreCustomers().length">No hay clientes con score bajo.</p></div>
-                </section>
-                <section class="panel report-card">
-                  <div class="report-card-head"><div><small>CLIENTE</small><h2>Reporte individual</h2></div></div>
-                  <select class="report-select" [value]="reportCustomerId()" (change)="reportCustomerId.set($any($event.target).value)"><option value="">Selecciona un cliente</option><option *ngFor="let c of activeCustomers()" [value]="c.id">{{ c.full_name }}</option></select>
-                  <div class="individual-preview" *ngIf="selectedReportCustomer() as c"><div class="score-large" [class.score-high]="customerRiskClass(c) === 'score-high'"><b>{{ customerScoreValue(c) }}</b><span>puntos</span></div><div><strong>{{ c.full_name }}</strong><p>{{ customerRisk(c) }} · {{ c.pending_installments || 0 }} cuotas pendientes</p></div><a class="primary report-button" [href]="'/api/v1/reports/customers/' + c.id + '.pdf'" target="_blank">Descargar reporte</a></div><p *ngIf="!selectedReportCustomer()" class="report-empty">Selecciona un cliente para ver su resumen.</p>
-                </section>
-                <section class="panel report-card">
-                  <div class="report-card-head"><div><small>OPERACIÓN</small><h2>Reporte de préstamo</h2></div></div>
-                  <select class="report-select" [value]="reportLoanId()" (change)="reportLoanId.set($any($event.target).value)"><option value="">Selecciona un préstamo</option><option *ngFor="let l of loans()" [value]="l.id">{{ l.full_name }} · {{ money(l.principal) }}</option></select>
-                  <div class="individual-preview" *ngIf="selectedReportLoan() as l"><div class="score-large"><b>{{ money(l.outstanding_principal) }}</b><span>saldo</span></div><div><strong>{{ l.full_name }}</strong><p>{{ l.status }} · {{ l.next_due_date || 'Sin fecha próxima' }}</p></div><div class="report-actions"><a class="primary report-button" [href]="'/api/v1/loans/' + l.id + '/report.pdf'" target="_blank">Reporte</a><a class="secondary report-button" [href]="'/api/v1/loans/' + l.id + '/schedule.pdf'" target="_blank">Cronograma</a></div></div><p *ngIf="!selectedReportLoan()" class="report-empty">Selecciona un préstamo para previsualizarlo.</p>
-                </section>
-              </div>
+          </div>
+          <div *ngIf="showPdfPreview()" class="pdf-preview-backdrop" (click)="closePdfPreview()">
+            <section class="pdf-preview-modal" (click)="$event.stopPropagation()">
+              <header><div><small>VISTA PREVIA</small><h2>{{ pdfPreviewTitle() }}</h2><p>Revisa el documento antes de imprimirlo o descargarlo.</p></div><button type="button" class="modal-close" aria-label="Cerrar vista previa" (click)="closePdfPreview()">×</button></header>
+              <iframe class="pdf-preview-frame" [src]="pdfPreviewUrl()" title="Vista previa del reporte"></iframe>
+              <footer><button type="button" class="secondary" (click)="printPdfPreview()">🖨 Imprimir</button><button type="button" class="primary" (click)="downloadPdfPreview()">↓ Descargar PDF</button></footer>
             </section>
           </div>
         </section>
@@ -939,6 +906,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
 export class AppComponent {
   private http = inject(HttpClient);
   private fb = inject(FormBuilder);
+  private sanitizer = inject(DomSanitizer);
   loggedIn = signal(
     localStorage.getItem("lendix_logged_in") === "true" &&
       Number(localStorage.getItem("lendix_session_expires") || 0) > Date.now(),
@@ -969,6 +937,10 @@ export class AppComponent {
   capitalSummary = signal<any[]>([]);
   reportCustomerId = signal("");
   reportLoanId = signal("");
+  showPdfPreview = signal(false);
+  pdfPreviewTitle = signal("");
+  pdfPreviewPath = signal("");
+  pdfPreviewUrl = signal<SafeResourceUrl | null>(null);
   showCustomer = signal(false);
   editingCustomer = signal<any>(null);
   customerFilter = signal("active");
@@ -1165,7 +1137,7 @@ export class AppComponent {
       this.loadCustomers();
       return;
     }
-    if (section === "loans" || section === "owner-loans" || section === "payments" || section === "reports") {
+    if (section === "loans" || section === "owner-loans" || section === "payments") {
       this.loadCustomers();
       this.http.get<any[]>("/api/v1/loans?status=ACTIVE").subscribe({
         next: (d) => {
@@ -1175,7 +1147,7 @@ export class AppComponent {
         },
         error: () => {},
       });
-      if (section === "payments" || section === "reports") this.loadPayments();
+      if (section === "payments") this.loadPayments();
       return;
     }
     if (section === "history") {
@@ -1222,6 +1194,30 @@ export class AppComponent {
         error: () =>
           Swal.fire("Error", "No se pudo descargar el voucher.", "error"),
       });
+  }
+  openPdfPreview(path: string, title: string) {
+    this.pdfPreviewPath.set(path);
+    this.pdfPreviewTitle.set(title);
+    this.pdfPreviewUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(path));
+    this.showPdfPreview.set(true);
+  }
+  closePdfPreview() {
+    this.showPdfPreview.set(false);
+    this.pdfPreviewUrl.set(null);
+    this.pdfPreviewPath.set("");
+  }
+  printPdfPreview() {
+    const frame = document.querySelector<HTMLIFrameElement>(".pdf-preview-frame");
+    frame?.contentWindow?.focus();
+    frame?.contentWindow?.print();
+  }
+  downloadPdfPreview() {
+    const path = this.pdfPreviewPath();
+    if (!path) return;
+    const a = document.createElement("a");
+    a.href = path;
+    a.download = this.pdfPreviewTitle().toLowerCase().replace(/[^a-z0-9]+/gi, "-") + ".pdf";
+    a.click();
   }
   correctPaymentDate(payment: any) {
     Swal.fire({
