@@ -325,8 +325,8 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                   </section>
                 </div>
                 <div class="customer-toolbar">
-                  <h2>{{ customerFilterLabel() }}</h2>
-                  <div class="filter-chips" role="group" aria-label="Filtrar clientes"><button type="button" [class.active]="customerFilter() === 'active'" (click)="setCustomerFilter('active')">Activos</button><button type="button" [class.active]="customerFilter() === 'inactive'" (click)="setCustomerFilter('inactive')">Inactivos</button><button type="button" [class.active]="customerFilter() === 'all'" (click)="setCustomerFilter('all')">Todos</button></div>
+                  <div class="customer-toolbar-title"><h2>{{ customerFilterLabel() }}</h2><span *ngIf="customerFilter() === 'active'">Vista principal</span></div>
+                  <div class="filter-chips" role="group" aria-label="Otras vistas"><button *ngIf="customerFilter() !== 'active'" type="button" (click)="setCustomerFilter('active')">Activos</button><button type="button" [class.active]="customerFilter() === 'inactive'" (click)="setCustomerFilter('inactive')">Inactivos</button><button type="button" [class.active]="customerFilter() === 'all'" (click)="setCustomerFilter('all')">Todos</button></div>
                 </div>
                 <p>{{ filteredCustomers().length }} registros encontrados</p>
                 <div class="table customer-table">
