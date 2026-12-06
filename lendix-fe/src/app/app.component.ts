@@ -242,7 +242,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                       ><strong>Crear préstamo</strong
                       ><small>Desembolsa capital</small></span
                     >→</button
-                  ><button (click)="section.set('payments')">
+                  ><button (click)="section.set('payments'); showPayment.set(true)">
                     <i class="orange">↗</i
                     ><span
                       ><strong>Registrar pago</strong
@@ -773,13 +773,10 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                   <h1>Registrar pago</h1>
                   <p>Actualiza el saldo de tus préstamos.</p>
                 </div>
+                <button class="primary" type="button" (click)="showPayment.set(true)">＋ Registrar pago</button>
               </div>
               <section class="panel">
-                <form
-                  [formGroup]="paymentForm"
-                  (ngSubmit)="createPayment()"
-                  class="form-grid"
-                >
+                <div *ngIf="showPayment()" class="form-modal-backdrop" (click)="showPayment.set(false)"><section class="form-modal-card payment-form-modal" (click)="$event.stopPropagation()"><div class="form-modal-head"><div><small>COBRANZA</small><h2>Registrar pago</h2><p>Selecciona el préstamo y registra el importe recibido.</p></div><button type="button" class="modal-close" aria-label="Cerrar" (click)="showPayment.set(false)">×</button></div><form [formGroup]="paymentForm" (ngSubmit)="createPayment()" class="form-grid">
                   <label
                     >Préstamo<select
                       formControlName="loanId"
@@ -807,7 +804,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                   ><button class="primary" [disabled]="paymentForm.invalid">
                     Registrar pago
                   </button>
-                </form>
+                </form></section></div>
               </section>
               <section
                 *ngIf="section() === 'payments'"
@@ -921,6 +918,7 @@ export class AppComponent {
   pdfPreviewPath = signal("");
   pdfPreviewUrl = signal<SafeResourceUrl | null>(null);
   showCustomer = signal(false);
+  showPayment = signal(false);
   editingCustomer = signal<any>(null);
   customerFilter = signal("active");
   showLoan = signal(false);
@@ -1686,53 +1684,21 @@ export class AppComponent {
   createPayment() {
     if (this.paymentForm.invalid) return;
     const v = this.paymentForm.getRawValue();
-    Swal.fire({
-      title: "Registrar pago",
-      text: "¿Cuánto está pagando el cliente?",
-      input: "number",
-      inputValue: v.amount,
-      inputAttributes: { min: "1", step: "1" },
-      inputOptions: {
-        CASH: "Efectivo",
-        YAPE: "Yape",
-        PLIN: "Plin",
-        TRANSFER: "Transferencia",
+    Swal.fire({ title: "Guardando pago", allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    this.http.post<any>("/api/v1/loans/" + v.loanId + "/payments", {
+      amount: Number(v.amount),
+      paymentMethod: v.paymentMethod,
+      paidAt: new Date().toISOString().slice(0, 10),
+      requestId: crypto.randomUUID(),
+    }).subscribe({
+      next: () => {
+        this.showPayment.set(false);
+        this.paymentForm.reset({ loanId: "", amount: null as any, paymentMethod: "CASH" });
+        this.loadPayments();
+        this.loadCustomers();
+        Swal.fire("Pago registrado", "El pago se guardó correctamente.", "success");
       },
-      showCancelButton: true,
-      confirmButtonText: "Registrar pago",
-      cancelButtonText: "Cancelar",
-      inputValidator: (value) =>
-        !value || Number(value) <= 0 || Number(value) % 1 !== 0
-          ? "Ingresa un monto entero válido"
-          : undefined,
-    }).then((result) => {
-      if (!result.isConfirmed) return;
-      Swal.fire({
-        title: "Guardando pago",
-        allowOutsideClick: false,
-        didOpen: () => Swal.showLoading(),
-      });
-      this.http
-        .post<any>("/api/v1/loans/" + v.loanId + "/payments", {
-          amount: Number(result.value),
-          paymentMethod: v.paymentMethod,
-          paidAt: new Date().toISOString().slice(0, 10),
-          requestId: crypto.randomUUID(),
-        })
-        .subscribe({
-          next: (payment) => {
-            this.http
-              .get<any[]>("/api/v1/loans")
-              .subscribe({ next: (d) => this.loans.set(d) });
-            Swal.fire(
-              "Pago registrado",
-              "El pago se guardó correctamente.",
-              "success",
-            );
-          },
-          error: () =>
-            Swal.fire("Error", "No se pudo registrar el pago.", "error"),
-        });
+      error: () => Swal.fire("Error", "No se pudo registrar el pago.", "error"),
     });
   }
   cancelLoan() {
