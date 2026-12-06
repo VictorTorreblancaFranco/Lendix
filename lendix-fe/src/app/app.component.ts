@@ -919,6 +919,11 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                   <select class="report-select" [value]="reportCustomerId()" (change)="reportCustomerId.set($any($event.target).value)"><option value="">Selecciona un cliente</option><option *ngFor="let c of activeCustomers()" [value]="c.id">{{ c.full_name }}</option></select>
                   <div class="individual-preview" *ngIf="selectedReportCustomer() as c"><div class="score-large" [class.score-high]="customerRiskClass(c) === 'score-high'"><b>{{ customerScoreValue(c) }}</b><span>puntos</span></div><div><strong>{{ c.full_name }}</strong><p>{{ customerRisk(c) }} · {{ c.pending_installments || 0 }} cuotas pendientes</p></div><a class="primary report-button" [href]="'/api/v1/reports/customers/' + c.id + '.pdf'" target="_blank">Descargar reporte</a></div><p *ngIf="!selectedReportCustomer()" class="report-empty">Selecciona un cliente para ver su resumen.</p>
                 </section>
+                <section class="panel report-card">
+                  <div class="report-card-head"><div><small>OPERACIÓN</small><h2>Reporte de préstamo</h2></div></div>
+                  <select class="report-select" [value]="reportLoanId()" (change)="reportLoanId.set($any($event.target).value)"><option value="">Selecciona un préstamo</option><option *ngFor="let l of loans()" [value]="l.id">{{ l.full_name }} · {{ money(l.principal) }}</option></select>
+                  <div class="individual-preview" *ngIf="selectedReportLoan() as l"><div class="score-large"><b>{{ money(l.outstanding_principal) }}</b><span>saldo</span></div><div><strong>{{ l.full_name }}</strong><p>{{ l.status }} · {{ l.next_due_date || 'Sin fecha próxima' }}</p></div><div class="report-actions"><a class="primary report-button" [href]="'/api/v1/loans/' + l.id + '/report.pdf'" target="_blank">Reporte</a><a class="secondary report-button" [href]="'/api/v1/loans/' + l.id + '/schedule.pdf'" target="_blank">Cronograma</a></div></div><p *ngIf="!selectedReportLoan()" class="report-empty">Selecciona un préstamo para previsualizarlo.</p>
+                </section>
               </div>
             </section>
           </div>
@@ -958,6 +963,7 @@ export class AppComponent {
   capitalContributions = signal<any[]>([]);
   capitalSummary = signal<any[]>([]);
   reportCustomerId = signal("");
+  reportLoanId = signal("");
   showCustomer = signal(false);
   editingCustomer = signal<any>(null);
   customerFilter = signal("active");
@@ -1371,6 +1377,9 @@ export class AppComponent {
   }
   selectedReportCustomer() {
     return this.activeCustomers().find((c) => String(c.id) === this.reportCustomerId()) || null;
+  }
+  selectedReportLoan() {
+    return this.loans().find((l) => String(l.id) === this.reportLoanId()) || null;
   }
   customerFilterLabel() {
     return this.customerFilter() === "inactive"
