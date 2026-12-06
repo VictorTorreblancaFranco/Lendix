@@ -179,6 +179,24 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.content::-webkit-scrollbar,.tab
 @media(min-width:761px){.reports-module{height:100%;min-height:0}.reports-module .report-grid{overflow:auto;scrollbar-width:none}.reports-module .report-grid::-webkit-scrollbar{display:none}}
 @media(max-width:760px){.report-grid{grid-template-columns:1fr}.report-card-wide{grid-row:auto}.report-metrics{grid-template-columns:1fr 1fr}.reports-module{overflow:visible!important}}
 
+@media(min-width:761px){
+  .reports-module{display:flex;flex-direction:column;overflow:hidden!important}
+  .reports-module>.heading{flex:0 0 auto}
+  .reports-module>.report-grid{flex:1 1 auto;min-height:0;grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr);grid-template-rows:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:12px;overflow:hidden}
+  .reports-module .report-card-wide{grid-row:auto}
+  .reports-module .report-card{padding:16px;border-radius:16px}
+  .reports-module .report-card h2{font-size:16px}
+  .reports-module .report-card-head{margin-bottom:9px}
+  .reports-module .report-metrics{gap:6px;margin-bottom:8px}
+  .reports-module .report-metrics span{padding:8px;font-size:10px}
+  .reports-module .report-metrics b,.reports-module .report-highlight b{font-size:17px}
+  .reports-module .report-preview-list div,.reports-module .risk-list>div{padding:7px 0}
+  .reports-module .report-preview-list div:nth-child(n+4){display:none}
+  .reports-module .report-preview-list span,.reports-module .risk-list small{font-size:10px}
+  .reports-module .report-description{margin-bottom:5px!important}
+  .reports-module .report-empty{margin-top:8px}
+}
+
 /* Modal forms and segmented filters */
 .form-modal-backdrop{position:fixed;inset:0;z-index:60;background:rgba(6,31,42,.58);display:grid;place-items:center;padding:22px;overflow:auto;backdrop-filter:blur(4px)}
 .form-modal-card{width:min(760px,100%);max-height:min(760px,calc(100vh - 44px));overflow:auto;background:#fbfcfb;border:1px solid #dce7e5;border-radius:22px;padding:24px;box-shadow:0 28px 80px rgba(4,25,35,.28);scrollbar-width:none}
