@@ -290,6 +290,12 @@ public class LendixApiController {
     @GetMapping(value="/reports/portfolio", produces="text/csv")
     public Flux<String> portfolioReport() { return db.sql("SELECT c.full_name,c.dni,l.principal,l.outstanding_principal,l.status FROM loans l JOIN customers c ON c.id=l.customer_id ORDER BY c.full_name").fetch().all().map(r -> String.format("%s,%s,%s,%s,%s",r.get("full_name"),r.get("dni"),r.get("principal"),r.get("outstanding_principal"),r.get("status"))).startWith("cliente,dni,capital,saldo_pendiente,estado\n"); }
 
+    @GetMapping(value="/reports/customers.pdf", produces=MediaType.APPLICATION_PDF_VALUE)
+    public Mono<byte[]> customersPdf() { return db.sql("SELECT full_name,dni,phone,active FROM customers ORDER BY active DESC,full_name").fetch().all().collectList().map(rows -> { var lines = new ArrayList<String>(); lines.add("LENDIX - Directorio de clientes"); lines.add("Generado: " + LocalDate.now()); lines.add("Clientes registrados: " + rows.size()); rows.forEach(c -> lines.add(c.get("full_name") + " | DNI " + c.get("dni") + " | Tel. " + c.get("phone") + " | " + (Boolean.TRUE.equals(c.get("active")) ? "ACTIVO" : "INACTIVO"))); return simplePdf(lines.toArray(String[]::new)); }); }
+
+    @GetMapping(value="/reports/capital.pdf", produces=MediaType.APPLICATION_PDF_VALUE)
+    public Mono<byte[]> capitalPdf() { return db.sql("SELECT contributor,amount,contribution_date,returned_amount,(amount-returned_amount) AS pending_amount FROM capital_contributions ORDER BY contribution_date DESC,created_at DESC").fetch().all().collectList().map(rows -> { var lines = new ArrayList<String>(); lines.add("LENDIX - Reporte de capital"); lines.add("Generado: " + LocalDate.now()); lines.add("Movimientos: " + rows.size()); rows.forEach(c -> lines.add(c.get("contributor") + " | S/ " + c.get("amount") + " | Fecha " + c.get("contribution_date") + " | Devuelto S/ " + c.get("returned_amount") + " | Pendiente S/ " + c.get("pending_amount"))); return simplePdf(lines.toArray(String[]::new)); }); }
+
     @GetMapping("/capital-contributions")
     public Flux<Map<String,Object>> capitalContributions() {
         return db.sql("SELECT id,contributor,amount,contribution_date,returned_amount,(amount-returned_amount) AS pending_amount,notes,created_at FROM capital_contributions ORDER BY contribution_date DESC,created_at DESC").fetch().all();

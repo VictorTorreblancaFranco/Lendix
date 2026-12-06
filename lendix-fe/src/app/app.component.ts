@@ -271,6 +271,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 >
                   ＋ Nuevo cliente
                 </button>
+                <button class="secondary report-button" type="button" (click)="openPdfPreview('/api/v1/reports/customers.pdf', 'Directorio de clientes')">Vista previa</button>
               </div>
               <section class="panel">
                 <div *ngIf="showCustomer()" class="form-modal-backdrop" (click)="showCustomer.set(false); cancelCustomerEdit()">
@@ -402,6 +403,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 <button class="primary" (click)="showLoan.set(!showLoan())">
                   ＋ Nuevo préstamo
                 </button>
+                <button class="secondary report-button" type="button" (click)="openPdfPreview('/api/v1/reports/portfolio.pdf', 'Estado de la cartera')">Vista previa</button>
               </div>
               <section class="panel">
                 <div *ngIf="showLoan()" class="form-modal-backdrop" (click)="showLoan.set(false)">
@@ -660,6 +662,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 >
                   ＋ Nuevo aporte
                 </button>
+                <button class="secondary report-button" type="button" (click)="openPdfPreview('/api/v1/reports/capital.pdf', 'Reporte de capital')">Vista previa</button>
               </div>
               <section class="capital-summary">
                 <article>
@@ -757,11 +760,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                   <h1>Historial</h1>
                   <p>Préstamos liquidados y operaciones cerradas.</p>
                 </div>
-                <a
-                  class="primary report-button"
-                  (click)="openPdfPreview('/api/v1/reports/portfolio.pdf', 'Estado de la cartera')"
-                  >↓ Descargar reporte</a
-                >
+                <button class="secondary report-button" type="button" (click)="openPdfPreview('/api/v1/reports/portfolio.pdf', 'Historial de operaciones')">Vista previa</button>
               </div>
               <section class="panel">
                 <h2>Préstamos liquidados</h2>
