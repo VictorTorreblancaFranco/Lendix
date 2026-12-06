@@ -115,10 +115,10 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
             ><a
               role="button"
               tabindex="0"
-              data-tooltip="Descargar reporte general"
-              aria-label="Descargar reporte general"
-              href="/api/v1/reports/portfolio.pdf"
-              target="_blank"
+              [class.active]="section() === 'reports'"
+              (click)="section.set('reports')"
+              data-tooltip="Vista previa de reportes"
+              aria-label="Vista previa de reportes"
               >▦ &nbsp;Reportes</a
             ><a role="button" tabindex="0" (click)="section.set('settings')"
               >⚙ &nbsp;Configuración</a
@@ -847,7 +847,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                   </div>
                   <div class="row" *ngFor="let p of paymentHistory()">
                     <span>{{ p.full_name }}</span
-                    ><span>{{ p.paid_at }}</span
+                    ><span>{{ formatPaymentDateTime(p) }}</span
                     ><span>{{ money(p.amount) }}</span
                     ><span>{{ p.payment_method }}</span
                     ><span
@@ -890,6 +890,37 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 </div>
               </section>
             </section>
+            <section *ngSwitchCase="'reports'" class="module reports-module">
+              <div class="heading">
+                <div>
+                  <small>ANÁLISIS</small>
+                  <h1>Reportes</h1>
+                  <p>Consulta una vista previa antes de descargar cualquier archivo.</p>
+                </div>
+              </div>
+              <div class="report-grid">
+                <section class="panel report-card report-card-wide">
+                  <div class="report-card-head"><div><small>PORTAFOLIO</small><h2>Estado de la cartera</h2></div><a class="primary report-button" href="/api/v1/reports/portfolio.pdf" target="_blank">↓ PDF</a></div>
+                  <div class="report-metrics"><span><b>{{ activeCustomers().length }}</b> clientes activos</span><span><b>{{ loans().length }}</b> préstamos activos</span><span><b>{{ outstanding() }}</b> saldo pendiente</span></div>
+                  <div class="report-preview-list"><div *ngFor="let l of loans().slice(0, 4)"><strong>{{ l.full_name }}</strong><span>{{ money(l.outstanding_principal) }} pendientes · {{ l.status }}</span></div><p *ngIf="!loans().length">No hay préstamos activos para mostrar.</p></div>
+                </section>
+                <section class="panel report-card">
+                  <div class="report-card-head"><div><small>COBRANZA</small><h2>Historial de pagos</h2></div><a class="primary report-button" href="/api/v1/reports/payments.pdf" target="_blank">↓ PDF</a></div>
+                  <div class="report-highlight"><b>{{ paymentHistory().length }}</b><span>movimientos registrados</span></div>
+                  <div class="report-preview-list compact"><div *ngFor="let p of paymentHistory().slice(0, 4)"><strong>{{ p.full_name }}</strong><span>{{ money(p.amount) }} · {{ formatPaymentDateTime(p) }}</span></div><p *ngIf="!paymentHistory().length">No hay pagos registrados.</p></div>
+                </section>
+                <section class="panel report-card report-risk-card">
+                  <div class="report-card-head"><div><small>ALERTA CREDITICIA</small><h2>Clientes con score bajo</h2></div><span class="risk-count">{{ lowScoreCustomers().length }}</span></div>
+                  <p class="report-description">Clientes que requieren revisión antes de aprobar un nuevo préstamo.</p>
+                  <div class="risk-list"><div *ngFor="let c of lowScoreCustomers()"><span><strong>{{ c.full_name }}</strong><small>{{ customerRisk(c) }}</small></span><b>{{ customerScore(c) }}</b><a [href]="'/api/v1/reports/customers/' + c.id + '.pdf'" target="_blank" aria-label="Descargar reporte crediticio">↓</a></div><p *ngIf="!lowScoreCustomers().length">No hay clientes con score bajo.</p></div>
+                </section>
+                <section class="panel report-card">
+                  <div class="report-card-head"><div><small>CLIENTE</small><h2>Reporte individual</h2></div></div>
+                  <select class="report-select" [value]="reportCustomerId()" (change)="reportCustomerId.set($any($event.target).value)"><option value="">Selecciona un cliente</option><option *ngFor="let c of activeCustomers()" [value]="c.id">{{ c.full_name }}</option></select>
+                  <div class="individual-preview" *ngIf="selectedReportCustomer() as c"><div class="score-large" [class.score-high]="customerRiskClass(c) === 'score-high'"><b>{{ customerScoreValue(c) }}</b><span>puntos</span></div><div><strong>{{ c.full_name }}</strong><p>{{ customerRisk(c) }} · {{ c.pending_installments || 0 }} cuotas pendientes</p></div><a class="primary report-button" [href]="'/api/v1/reports/customers/' + c.id + '.pdf'" target="_blank">Descargar reporte</a></div><p *ngIf="!selectedReportCustomer()" class="report-empty">Selecciona un cliente para ver su resumen.</p>
+                </section>
+              </div>
+            </section>
           </div>
         </section>
       </main></ng-template
@@ -926,6 +957,7 @@ export class AppComponent {
   paymentHistory = signal<any[]>([]);
   capitalContributions = signal<any[]>([]);
   capitalSummary = signal<any[]>([]);
+  reportCustomerId = signal("");
   showCustomer = signal(false);
   editingCustomer = signal<any>(null);
   customerFilter = signal("active");
@@ -1121,7 +1153,7 @@ export class AppComponent {
       this.loadCustomers();
       return;
     }
-    if (section === "loans" || section === "owner-loans" || section === "payments") {
+    if (section === "loans" || section === "owner-loans" || section === "payments" || section === "reports") {
       this.loadCustomers();
       this.http.get<any[]>("/api/v1/loans?status=ACTIVE").subscribe({
         next: (d) => {
@@ -1131,7 +1163,7 @@ export class AppComponent {
         },
         error: () => {},
       });
-      if (section === "payments") this.loadPayments();
+      if (section === "payments" || section === "reports") this.loadPayments();
       return;
     }
     if (section === "history") {
@@ -1150,6 +1182,18 @@ export class AppComponent {
         next: (d) => this.paymentHistory.set(d),
         error: () => this.paymentHistory.set([]),
       });
+  }
+  formatPaymentDateTime(payment: any) {
+    const created = payment?.created_at || payment?.createdAt;
+    if (created) {
+      return new Intl.DateTimeFormat("es-PE", {
+        dateStyle: "short",
+        timeStyle: "short",
+        hour12: true,
+        timeZone: "America/Lima",
+      }).format(new Date(created));
+    }
+    return payment?.paid_at || "—";
   }
   downloadPaymentPdf(id: string) {
     this.http
@@ -1321,6 +1365,12 @@ export class AppComponent {
   }
   activeCustomers() {
     return this.customers().filter((c) => c.active);
+  }
+  lowScoreCustomers() {
+    return this.activeCustomers().filter((c) => this.customerScoreValue(c) < 600);
+  }
+  selectedReportCustomer() {
+    return this.activeCustomers().find((c) => String(c.id) === this.reportCustomerId()) || null;
   }
   customerFilterLabel() {
     return this.customerFilter() === "inactive"
@@ -1862,8 +1912,9 @@ export class AppComponent {
     ctx.font = "bold 32px Arial";
     ctx.fillText("COMPROBANTE DE PAGO", 55, 220);
     ctx.font = "25px Arial";
+    const createdAt = payment.created_at || payment.createdAt;
     const paidDate = payment.paid_at || payment.paidAt || "";
-    const now = paidDate ? new Date(paidDate + "T12:00:00") : new Date();
+    const now = createdAt ? new Date(createdAt) : paidDate ? new Date(paidDate + "T12:00:00") : new Date();
     [
       "Cliente: " + loan.full_name,
       "Cuota: " + i.installment_number,
