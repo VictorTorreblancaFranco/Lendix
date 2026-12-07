@@ -1,21 +1,41 @@
 services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-lendix}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports: ["5432:5432"]
+    volumes:
+      - lendix-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
   backend:
     build: ./lendix-be
     environment:
-      LENDIX_AUTH_REQUIRED: "false"
       LENDIX_ADMIN_USERNAME: ${LENDIX_ADMIN_USERNAME:-admin}
-      LENDIX_ADMIN_PASSWORD: ${LENDIX_ADMIN_PASSWORD:-Admin123@}
+      LENDIX_ADMIN_PASSWORD: ${LENDIX_ADMIN_PASSWORD:?Set LENDIX_ADMIN_PASSWORD before starting the backend}
+      LENDIX_COOKIE_SECURE: ${LENDIX_COOKIE_SECURE:-false}
       SERVER_PORT: 18080
-      DB_URL: ${DB_URL}
-      DB_USERNAME: ${DB_USERNAME}
-      DB_PASSWORD: ${DB_PASSWORD}
-      FLYWAY_URL: ${FLYWAY_URL}
-      FLYWAY_USER: ${FLYWAY_USER}
-      FLYWAY_PASSWORD: ${FLYWAY_PASSWORD}
+      DB_URL: ${DB_URL:-r2dbc:postgresql://postgres:5432/lendix}
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      FLYWAY_URL: ${FLYWAY_URL:-jdbc:postgresql://postgres:5432/lendix}
+      FLYWAY_USER: ${FLYWAY_USER:-postgres}
+      FLYWAY_PASSWORD: ${FLYWAY_PASSWORD:-postgres}
     ports: ["18080:18080"]
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
   frontend:
     build: ./lendix-fe
     depends_on: [backend]
     ports: ["4200:80"]
     restart: unless-stopped
+
+volumes:
+  lendix-postgres:

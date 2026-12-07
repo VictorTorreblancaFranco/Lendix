@@ -2,10 +2,18 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "dist/lendix-fe/browser",
+  "headers": [
+    {
+      "source": "/(.*)\\.(js|css)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, max-age=0" }
+      ]
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://lendix-be-420077667925.us-central1.run.app/api/:path*"
+      "destination": "https://lendix-be-ojy6ri3dyq-uc.a.run.app/api/:path*"
     },
     { "source": "/(.*)", "destination": "/index.html" }
   ]

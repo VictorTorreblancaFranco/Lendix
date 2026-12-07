@@ -2,10 +2,7 @@
 
 Aplicación Flutter para Android conectada al backend de Lendix en Cloud Run.
 
-## Credenciales de prueba
-
-- Usuario: `admin`
-- Contraseña: `Admin123@`
+La aplicación solicita las credenciales al iniciar sesión y no las incluye en el código ni las persiste localmente.
 
 ## Ejecutar localmente
 

@@ -1,0 +1,113 @@
+package pe.lendix.bankloan.web;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.transaction.reactive.TransactionalOperator;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+/** Manages the application's external bank-loan obligation and its cash impact. */
+@RestController
+@RequestMapping("/api/v1/bank-loans")
+public class BankLoanController {
+    private final DatabaseClient db;
+    private final TransactionalOperator tx;
+
+    public BankLoanController(DatabaseClient db, TransactionalOperator tx) {
+        this.db = db;
+        this.tx = tx;
+    }
+
+    @GetMapping
+    public Flux<Map<String, Object>> findAll() {
+        return db.sql("SELECT id,lender_name,principal,installment_count,status,start_date,created_at,updated_at "
+                + "FROM bank_loans ORDER BY created_at DESC").fetch().all();
+    }
+
+    @GetMapping("/{id}/installments")
+    public Flux<Map<String, Object>> installments(@PathVariable UUID id) {
+        return db.sql("SELECT id,bank_loan_id,installment_number,due_date,amount_due,status,paid_at "
+                + "FROM bank_loan_installments WHERE bank_loan_id=:id ORDER BY installment_number")
+                .bind("id", id).fetch().all();
+    }
+
+    @PostMapping
+    @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.CREATED)
+    public Mono<Map<String, Object>> create(@Valid @RequestBody CreateBankLoanRequest request) {
+        if (request.installmentCount() > 360) {
+            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "El préstamo no puede superar 360 cuotas"));
+        }
+        LocalDate start = request.startDate() == null ? LocalDate.now() : request.startDate();
+        BigDecimal base = request.principal().divide(BigDecimal.valueOf(request.installmentCount()), 2,
+                java.math.RoundingMode.DOWN);
+        BigDecimal remainder = request.principal().subtract(base.multiply(BigDecimal.valueOf(request.installmentCount())));
+        return tx.transactional(db.sql("INSERT INTO bank_loans(lender_name,principal,installment_count,start_date) "
+                + "VALUES(:name,:principal,:count,:start) RETURNING *")
+                .bind("name", request.lenderName().trim())
+                .bind("principal", request.principal())
+                .bind("count", request.installmentCount())
+                .bind("start", start).fetch().one()
+                .flatMap(loan -> Flux.range(1, request.installmentCount())
+                        .concatMap(number -> db.sql("INSERT INTO bank_loan_installments(bank_loan_id,installment_number,due_date,amount_due) "
+                                + "VALUES(:loan,:number,:due,:amount)")
+                                .bind("loan", loan.get("id"))
+                                .bind("number", number)
+                                .bind("due", start.plusMonths(number))
+                                .bind("amount", number == request.installmentCount() ? base.add(remainder) : base)
+                                .fetch().rowsUpdated())
+                        .then(Mono.just(loan))));
+    }
+
+    @PostMapping("/{loanId}/installments/{installmentId}/pay")
+    public Mono<Map<String, Object>> pay(@PathVariable UUID loanId, @PathVariable UUID installmentId,
+                                         @Valid @RequestBody PayInstallmentRequest request) {
+        LocalDate paidAt = request.paidAt() == null ? LocalDate.now() : request.paidAt();
+        return tx.transactional(db.sql("SELECT i.id,i.amount_due,i.status,l.status AS loan_status "
+                + "FROM bank_loan_installments i JOIN bank_loans l ON l.id=i.bank_loan_id "
+                + "WHERE i.id=:installment AND i.bank_loan_id=:loan FOR UPDATE")
+                .bind("installment", installmentId).bind("loan", loanId).fetch().one()
+                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuota no encontrada")))
+                .flatMap(row -> {
+                    if ("PAID".equals(row.get("status"))) {
+                        return Mono.error(new ResponseStatusException(HttpStatus.CONFLICT, "La cuota ya fue pagada"));
+                    }
+                    BigDecimal amount = (BigDecimal) row.get("amount_due");
+                    return db.sql("UPDATE bank_loan_installments SET status='PAID',paid_at=:paidAt WHERE id=:id")
+                            .bind("paidAt", paidAt).bind("id", installmentId).fetch().rowsUpdated()
+                            .then(db.sql("INSERT INTO cash_movements(movement_type,amount,source,reference_id,notes) "
+                                    + "VALUES('OUTFLOW',:amount,'BANK_LOAN_INSTALLMENT',:reference,:notes) RETURNING id")
+                                    .bind("amount", amount).bind("reference", installmentId)
+                                    .bind("notes", "Pago cuota " + installmentId + " del préstamo bancario")
+                                    .fetch().one())
+                            .then(db.sql("UPDATE bank_loans SET status=CASE WHEN NOT EXISTS "
+                                    + "(SELECT 1 FROM bank_loan_installments WHERE bank_loan_id=:loan AND status<>'PAID') "
+                                    + "THEN 'PAID' ELSE 'ACTIVE' END,updated_at=now() WHERE id=:loan")
+                                    .bind("loan", loanId).fetch().rowsUpdated())
+                            .then(db.sql("INSERT INTO audit_log(action,entity_type,entity_id,details) "
+                                    + "VALUES('CREATE','BANK_LOAN_PAYMENT',:id,:details)")
+                                    .bind("id", installmentId).bind("details", "Pago de obligación bancaria por S/ " + amount)
+                                    .fetch().rowsUpdated())
+                            .thenReturn(Map.of("installment_id", installmentId, "amount", amount, "paid_at", paidAt, "status", "PAID"));
+                }));
+    }
+
+    public record CreateBankLoanRequest(@NotBlank String lenderName, @NotNull @Positive BigDecimal principal,
+                                        @NotNull @Positive Integer installmentCount, LocalDate startDate) {}
+    public record PayInstallmentRequest(LocalDate paidAt) {}
+}

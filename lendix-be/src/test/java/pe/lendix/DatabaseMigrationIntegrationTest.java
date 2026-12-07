@@ -15,6 +15,6 @@ class DatabaseMigrationIntegrationTest {
     @Test void allFlywayMigrationsApplyToPostgres() {
         var result = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
                 .locations("classpath:db/migration").load().migrate();
-        assertEquals(2, result.migrationsExecuted);
+        assertEquals(11, result.migrationsExecuted);
     }
 }

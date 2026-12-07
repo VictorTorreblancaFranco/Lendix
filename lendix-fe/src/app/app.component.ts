@@ -10,13 +10,28 @@ import { HttpClient } from "@angular/common/http";
 import { DomSanitizer, SafeResourceUrl } from "@angular/platform-browser";
 import Swal from "sweetalert2";
 import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
+import { finalize, switchMap } from "rxjs";
+
+const LENDIX_ALERT = Swal.mixin({
+  background: "#fbfcfb",
+  color: "#123744",
+  buttonsStyling: false,
+  customClass: {
+    popup: "lendix-alert",
+    title: "lendix-alert-title",
+    htmlContainer: "lendix-alert-text",
+    confirmButton: "lendix-alert-confirm",
+    cancelButton: "lendix-alert-cancel",
+    denyButton: "lendix-alert-deny",
+  },
+});
 
 @Component({
   selector: "app-root",
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: ` <ng-container *ngIf="!loggedIn(); else shell"
+  template: ` <div *ngIf="authLoading()" class="app-loading-screen" role="status" aria-live="polite"><div class="loading-mark">L</div><strong>Comprobando sesión…</strong><span>Preparando tu panel</span></div><ng-container *ngIf="!loggedIn(); else shell"
       ><main class="login-page">
         <section class="login-brand">
           <div class="brand"><b>L</b><strong>Lendix</strong></div>
@@ -34,11 +49,12 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
           <small>BIENVENIDO DE VUELTA</small>
           <h2>Accede a tu panel</h2>
           <p>Ingresa tus credenciales de administrador.</p>
-          <form [formGroup]="loginForm" (ngSubmit)="login()" autocomplete="off">
+          <form [formGroup]="loginForm" (ngSubmit)="login()" autocomplete="on">
             <label
               >Usuario<input
                 formControlName="username"
-                autocomplete="off"
+                autocomplete="username"
+                name="username"
                 placeholder="admin" /></label
             ><label
               >Contraseña
@@ -46,7 +62,8 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 <input
                   [type]="showPassword() ? 'text' : 'password'"
                   formControlName="password"
-                  autocomplete="new-password"
+                  autocomplete="current-password"
+                  name="password"
                   placeholder="••••••••"
                 /><button
                   type="button"
@@ -61,8 +78,8 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
               </div></label
             >
             <div class="error" *ngIf="loginError()">{{ loginError() }}</div>
-            <button class="primary wide" [disabled]="loginForm.invalid">
-              Entrar al panel <span>→</span>
+            <button class="primary wide" [class.is-loading]="loginLoading()" [disabled]="loginForm.invalid || loginLoading()">
+              {{ loginLoading() ? "Iniciando sesión…" : "Entrar al panel" }} <span>{{ loginLoading() ? "◌" : "→" }}</span>
             </button>
           </form>
           <small class="hint"
@@ -73,7 +90,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
     >
     <ng-template #shell
       ><main class="app-shell">
-        <aside>
+        <aside [class.mobile-open]="sidebarOpen()">
           <div class="brand"><b>L</b><strong>Lendix</strong></div>
           <div class="workspace">
             <i></i
@@ -86,33 +103,37 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
             <small>GESTIÓN</small
             ><a
               [class.active]="section() === 'dashboard'"
-              (click)="section.set('dashboard')"
+              (click)="navigate('dashboard')"
               >⌂ &nbsp;Resumen</a
             ><a
               [class.active]="section() === 'customers'"
-              (click)="section.set('customers')"
+              (click)="navigate('customers')"
               >♙ &nbsp;Clientes</a
             ><a
               [class.active]="section() === 'loans'"
-              (click)="section.set('loans')"
+              (click)="navigate('loans')"
               >◈ &nbsp;Préstamos</a
             ><a
               [class.active]="section() === 'owner-loans'"
-              (click)="section.set('owner-loans')"
+              (click)="navigate('owner-loans')"
               >♢ &nbsp;Préstamos propietarios</a
             ><a
               [class.active]="section() === 'history'"
-              (click)="section.set('history')"
+              (click)="navigate('history')"
               >▤ &nbsp;Historial</a
             ><a
               [class.active]="section() === 'payments'"
-              (click)="section.set('payments')"
+              (click)="navigate('payments')"
               >↗ &nbsp;Pagos</a
             ><a
               [class.active]="section() == 'capital'"
-              (click)="section.set('capital')"
+              (click)="navigate('capital')"
               >◉ &nbsp;Capital</a
-            ><a role="button" tabindex="0" (click)="section.set('settings')"
+            ><a
+              [class.active]="section() === 'bank-loan'"
+              (click)="navigate('bank-loan'); loadBankLoan()"
+              >▣ &nbsp;Préstamo bancario</a
+            ><a role="button" tabindex="0" (click)="navigate('settings')"
               >⚙ &nbsp;Configuración</a
             >
           </nav>
@@ -126,6 +147,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
         </aside>
         <section class="main">
           <header>
+            <button class="sidebar-toggle" type="button" aria-label="Abrir menú" (click)="sidebarOpen.set(!sidebarOpen())">☰</button>
             <div class="mobile-brand brand">
               <b>L</b><strong>Lendix</strong>
             </div>
@@ -156,7 +178,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
           </header>
           <div class="content" [ngSwitch]="section()">
             <ng-container *ngSwitchCase="'dashboard'"
-              ><div class="heading">
+              ><div *ngIf="dashboardLoading()" class="dashboard-skeleton" role="status" aria-label="Cargando resumen"><div class="skeleton-heading"></div><div class="skeleton-stat-grid"><i *ngFor="let item of [1,2,3,4,5,6]"></i></div><div class="skeleton-columns"><i></i><i></i></div></div><div class="heading">
                 <div>
                   <small>RESUMEN DE CARTERA</small>
                   <h1>Buenos días, Admin <span>👋</span></h1>
@@ -471,7 +493,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                 </div>
                 <section
                   class="loan-detail modal-backdrop"
-                  *ngIf="selectedLoan()"
+                  *ngIf="selectedLoan() && !loanDetailLoading()"
                 >
                   <div class="detail-head">
                     <div>
@@ -549,7 +571,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                       class="icon-action close-action"
                       data-tooltip="Cerrar detalle"
                       aria-label="Cerrar detalle"
-                      (click)="selectedLoan.set(null)"
+                      (click)="closeLoanDetail()"
                     >
                       ✕
                     </button>
@@ -605,6 +627,9 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                     </div>
                   </div>
                 </section>
+                <div *ngIf="loanDetailLoading()" class="loan-detail-loading modal-backdrop" role="status" aria-label="Cargando detalle del préstamo">
+                  <div class="detail-skeleton-card"><div class="skeleton-line skeleton-kicker"></div><div class="skeleton-line skeleton-title"></div><div class="skeleton-line skeleton-subtitle"></div><div class="detail-skeleton-table"><i *ngFor="let row of [1,2,3,4,5,6]"></i></div></div>
+                </div>
                 <h2>Cartera de préstamos</h2>
                 <p>{{ loans().length }} operaciones registradas</p>
                 <div class="table loan-table">
@@ -730,6 +755,26 @@ import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
                   <p *ngIf="!capitalContributions().length">
                     Aún no hay aportes registrados.
                   </p>
+                </div>
+              </section>
+            </section>
+            <section *ngSwitchCase="'bank-loan'" class="module bank-loan-module">
+              <div class="heading">
+                <div><small>OBLIGACIÓN BANCARIA</small><h1>Préstamo bancario</h1><p>Controla las 24 cuotas de S/ 685.50 y descuenta de banca solo lo que marques como pagado.</p></div>
+                <button class="secondary report-button" type="button" (click)="loadBankLoan()">Actualizar</button>
+              </div>
+              <section class="panel bank-loan-summary" *ngIf="bankLoan() as loan">
+                <div><span>Monto original</span><strong>{{ money(loan.principal) }}</strong></div>
+                <div><span>Pagado</span><strong>{{ money(bankLoanPaid()) }}</strong></div>
+                <div><span>Saldo pendiente</span><strong>{{ money(bankLoanPending()) }}</strong></div>
+                <div><span>Cuotas</span><strong>{{ bankLoanInstallments().length }} · {{ bankLoanPaidCount() }} pagadas</strong></div>
+              </section>
+              <section class="panel">
+                <div class="bank-loan-heading"><div><h2>Cronograma de pagos</h2><p>Cuota fija de S/ 685.50 · total programado S/ 16,452.00.</p></div></div>
+                <div class="table bank-loan-table">
+                  <div class="row head"><span>#</span><span>Vencimiento</span><span>Importe</span><span>Estado</span><span>Acción</span></div>
+                  <div class="row" *ngFor="let i of bankLoanInstallments()"><span>{{ i.installment_number }}</span><span>{{ i.due_date }}</span><span>{{ money(i.amount_due) }}</span><span class="status" [class.paid-status]="i.status === 'PAID'">{{ i.status === 'PAID' ? 'PAGADA' : 'PENDIENTE' }}</span><span><button *ngIf="i.status !== 'PAID'" type="button" class="status pay-action" (click)="payBankLoanInstallment(i)">Marcar pagada</button><small *ngIf="i.status === 'PAID'">{{ i.paid_at }}</small></span></div>
+                  <p *ngIf="!bankLoanInstallments().length">No hay cuotas configuradas.</p>
                 </div>
               </section>
             </section>
@@ -882,19 +927,26 @@ export class AppComponent {
   private fb = inject(FormBuilder);
   private sanitizer = inject(DomSanitizer);
   loggedIn = signal(
-    localStorage.getItem("lendix_logged_in") === "true" &&
-      Number(localStorage.getItem("lendix_session_expires") || 0) > Date.now(),
+    false,
   );
+  authLoading = signal(true);
+  loginLoading = signal(false);
+  dashboardLoading = signal(true);
   section = signal("dashboard");
   loginError = signal("");
   showPassword = signal(false);
   accountMenu = signal(false);
+  sidebarOpen = signal(false);
   clients = signal(0);
   capital = signal("S/ 0.00");
   placed = signal("S/ 0.00");
   collected = signal("S/ 0.00");
   available = signal("S/ 0.00");
   bankBalance = signal("S/ 0.00");
+  bankLoan = signal<any>(null);
+  bankLoanInstallments = signal<any[]>([]);
+  bankLoanPaid = signal(0);
+  bankLoanPending = signal(0);
   profit = signal("S/ 0.00");
   projectedProfit = signal("S/ 0.00");
   paymentCount = signal(0);
@@ -929,6 +981,9 @@ export class AppComponent {
   loanError = signal("");
   selectedLoan = signal<any>(null);
   installments = signal<any[]>([]);
+  private customerListRequest = 0;
+  loanDetailLoading = signal(false);
+  private loanDetailRequest = 0;
   loginForm = this.fb.nonNullable.group({
     username: ["", [Validators.required]],
     password: ["", [Validators.required]],
@@ -974,24 +1029,34 @@ export class AppComponent {
     notes: [""],
   });
   constructor() {
+    window.addEventListener("lendix:session-expired", () => {
+      this.loggedIn.set(false);
+      this.authLoading.set(false);
+      this.loginError.set("Tu sesión expiró. Ingresa nuevamente.");
+    });
+    this.http.get("/api/v1/auth/me").subscribe({
+      next: () => { this.loggedIn.set(true); this.authLoading.set(false); },
+      error: () => { this.loggedIn.set(false); this.authLoading.set(false); },
+    });
     effect(() => {
       if (this.loggedIn()) this.load();
     });
   }
   login() {
+    if (this.loginLoading()) return;
     const v = this.loginForm.getRawValue();
-    if (v.username === "admin" && v.password === "Admin123@") {
-      localStorage.setItem("lendix_logged_in", "true");
-      localStorage.setItem(
-        "lendix_session_expires",
-        String(Date.now() + 30 * 60 * 1000),
-      );
-      localStorage.setItem("lendix_auth", btoa(`${v.username}:${v.password}`));
-      this.loggedIn.set(true);
-    } else this.loginError.set("Usuario o contraseña incorrectos.");
+    this.loginError.set("");
+    this.loginLoading.set(true);
+    this.http.get("/api/v1/auth/csrf").pipe(switchMap(() => this.http.post("/api/v1/auth/login", v, { responseType: "text" })), finalize(() => this.loginLoading.set(false))).subscribe({
+      next: () => {
+        this.loginForm.reset({ username: v.username, password: "" });
+        this.loggedIn.set(true);
+      },
+      error: () => this.loginError.set("Usuario o contraseña incorrectos."),
+    });
   }
   search() {
-    Swal.fire({
+    LENDIX_ALERT.fire({
       title: "Buscar en Lendix",
       input: "search",
       inputPlaceholder: "Cliente, DNI o teléfono",
@@ -1010,7 +1075,7 @@ export class AppComponent {
         .subscribe({
           next: (d) => this.customers.set(d),
           error: () =>
-            Swal.fire("Error", "No se pudo realizar la búsqueda.", "error"),
+            LENDIX_ALERT.fire("Error", "No se pudo realizar la búsqueda.", "error"),
         });
     });
   }
@@ -1022,31 +1087,31 @@ export class AppComponent {
               .map(
                 (x) =>
                   "<p><b>" +
-                  x.full_name +
+                  this.escapeHtml(x.full_name) +
                   "</b><br>Cuota " +
-                  x.installment_number +
+                  this.escapeHtml(x.installment_number) +
                   " · " +
-                  this.money(x.amount_due) +
+                  this.escapeHtml(this.money(x.amount_due)) +
                   " · " +
-                  x.due_date +
+                  this.escapeHtml(x.due_date) +
                   "</p>",
               )
               .join("")
           : "<p>No hay pagos que venzan mañana.</p>";
-        Swal.fire({
+        LENDIX_ALERT.fire({
           title: "Avisos de pagos",
           html,
           confirmButtonText: "Entendido",
         });
       },
       error: () =>
-        Swal.fire("Error", "No se pudieron cargar los avisos.", "error"),
+        LENDIX_ALERT.fire("Error", "No se pudieron cargar los avisos.", "error"),
     });
   }
   restoreCustomer(id: string) {
     this.http.post("/api/v1/customers/" + id + "/restore", {}).subscribe({
       next: () => {
-        Swal.fire(
+        LENDIX_ALERT.fire(
           "Cliente restaurado",
           "El cliente volvió a estar activo.",
           "success",
@@ -1054,11 +1119,11 @@ export class AppComponent {
         this.loadCustomers();
       },
       error: () =>
-        Swal.fire("Error", "No se pudo restaurar el cliente.", "error"),
+        LENDIX_ALERT.fire("Error", "No se pudo restaurar el cliente.", "error"),
     });
   }
   removeCustomer(id: string) {
-    Swal.fire({
+    LENDIX_ALERT.fire({
       title: "¿Eliminar cliente?",
       text: "Se aplicará una eliminación lógica y podrás restaurarlo.",
       showCancelButton: true,
@@ -1068,7 +1133,7 @@ export class AppComponent {
       if (!result.isConfirmed) return;
       this.http.delete("/api/v1/customers/" + id).subscribe({
         next: () => {
-          Swal.fire(
+          LENDIX_ALERT.fire(
             "Cliente eliminado",
             "Puedes restaurarlo desde esta lista.",
             "success",
@@ -1076,17 +1141,34 @@ export class AppComponent {
           this.loadCustomers();
         },
         error: () =>
-          Swal.fire("Error", "No se pudo eliminar el cliente.", "error"),
+          LENDIX_ALERT.fire("Error", "No se pudo eliminar el cliente.", "error"),
       });
     });
   }
   logout() {
-    localStorage.removeItem("lendix_logged_in");
-    localStorage.removeItem("lendix_auth");
-    localStorage.removeItem("lendix_session_expires");
+    this.http.get<{ token: string }>("/api/v1/auth/csrf").pipe(
+      switchMap(({ token }) => this.http.post("/api/v1/auth/logout", {}, {
+        responseType: "text",
+        headers: { "X-XSRF-TOKEN": token },
+      })),
+    ).subscribe({
+      next: () => this.finishLogout(),
+      error: () => this.finishLogout(),
+    });
+  }
+  navigate(section: string) {
+    this.section.set(section);
+    this.sidebarOpen.set(false);
+  }
+  private finishLogout() {
     this.loggedIn.set(false);
+    this.accountMenu.set(false);
+    this.sidebarOpen.set(false);
+    this.section.set("dashboard");
+    this.loginForm.reset({ username: "", password: "" });
   }
   load() {
+    this.dashboardLoading.set(true);
     this.http.get<any>("/api/v1/dashboard").subscribe({
       next: (d) => {
         this.clients.set(+d.active_customers || 0);
@@ -1103,7 +1185,8 @@ export class AppComponent {
         this.outstanding.set(this.money(d.outstanding));
         this.overdue.set(+d.overdue_loans || 0);
       },
-      error: () => {},
+      error: () => this.dashboardLoading.set(false),
+      complete: () => this.dashboardLoading.set(false),
     });
     this.loadSection(this.section());
   }
@@ -1133,6 +1216,56 @@ export class AppComponent {
       return;
     }
     if (section === "capital") this.loadCapital();
+    if (section === "bank-loan") this.loadBankLoan();
+  }
+  loadBankLoan() {
+    this.http.get<any[]>("/api/v1/bank-loans").subscribe({
+      next: (loans) => {
+        const loan = loans?.[0] || null;
+        this.bankLoan.set(loan);
+        if (!loan) {
+          this.bankLoanInstallments.set([]);
+          return;
+        }
+        this.http.get<any[]>(`/api/v1/bank-loans/${loan.id}/installments`).subscribe({
+          next: (rows) => {
+            this.bankLoanInstallments.set(rows);
+            this.bankLoanPaid.set(rows.filter((x) => x.status === "PAID").reduce((sum, x) => sum + Number(x.amount_due || 0), 0));
+            this.bankLoanPending.set(rows.filter((x) => x.status !== "PAID").reduce((sum, x) => sum + Number(x.amount_due || 0), 0));
+          },
+          error: () => this.bankLoanInstallments.set([]),
+        });
+      },
+      error: () => {
+        this.bankLoan.set(null);
+        this.bankLoanInstallments.set([]);
+      },
+    });
+  }
+  bankLoanPaidCount() {
+    return this.bankLoanInstallments().filter((x) => x.status === "PAID").length;
+  }
+  payBankLoanInstallment(installment: any) {
+    const loan = this.bankLoan();
+    if (!loan || installment?.status === "PAID") return;
+    LENDIX_ALERT.fire({
+      title: `¿Marcar cuota ${installment.installment_number} como pagada?`,
+      text: `${this.money(installment.amount_due)} se descontará del dinero estimado en banca.`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Sí, marcar pagada",
+      cancelButtonText: "Cancelar",
+    }).then((result) => {
+      if (!result.isConfirmed) return;
+      this.http.post(`/api/v1/bank-loans/${loan.id}/installments/${installment.id}/pay`, { paidAt: new Date().toISOString().slice(0, 10) }).subscribe({
+        next: () => {
+          this.loadBankLoan();
+          this.load();
+          LENDIX_ALERT.fire({ icon: "success", title: "Cuota pagada", text: "La salida se descontó de banca.", timer: 1700, showConfirmButton: false });
+        },
+        error: (e) => LENDIX_ALERT.fire("No se pudo registrar", e?.error?.message || "La cuota puede haber sido pagada previamente.", "error"),
+      });
+    });
   }
   loadPayments() {
     this.http
@@ -1167,19 +1300,33 @@ export class AppComponent {
           URL.revokeObjectURL(url);
         },
         error: () =>
-          Swal.fire("Error", "No se pudo descargar el voucher.", "error"),
+          LENDIX_ALERT.fire("Error", "No se pudo descargar el voucher.", "error"),
       });
   }
   openPdfPreview(path: string, title: string) {
     this.pdfPreviewPath.set(path);
     this.pdfPreviewTitle.set(title);
-    this.pdfPreviewUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(path));
     this.showPdfPreview.set(true);
+    this.pdfPreviewUrl.set(null);
+    this.http.get(path, { responseType: "blob" }).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        this.pdfObjectUrl = url;
+        this.pdfPreviewUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(url));
+      },
+      error: () => {
+        this.closePdfPreview();
+        LENDIX_ALERT.fire("Error", "No se pudo cargar la vista previa.", "error");
+      },
+    });
   }
+  private pdfObjectUrl = "";
   closePdfPreview() {
     this.showPdfPreview.set(false);
     this.pdfPreviewUrl.set(null);
     this.pdfPreviewPath.set("");
+    if (this.pdfObjectUrl) URL.revokeObjectURL(this.pdfObjectUrl);
+    this.pdfObjectUrl = "";
   }
   printPdfPreview() {
     const frame = document.querySelector<HTMLIFrameElement>(".pdf-preview-frame");
@@ -1187,7 +1334,7 @@ export class AppComponent {
     frame?.contentWindow?.print();
   }
   downloadPdfPreview() {
-    const path = this.pdfPreviewPath();
+    const path = this.pdfObjectUrl;
     if (!path) return;
     const a = document.createElement("a");
     a.href = path;
@@ -1195,7 +1342,7 @@ export class AppComponent {
     a.click();
   }
   correctPaymentDate(payment: any) {
-    Swal.fire({
+    LENDIX_ALERT.fire({
       title: "Corregir fecha efectiva",
       text: "Usa la fecha en la que el cliente realmente pagó.",
       input: "date",
@@ -1206,10 +1353,10 @@ export class AppComponent {
       inputValidator: (value) => (!value ? "Selecciona una fecha" : undefined),
     }).then((result) => {
       if (!result.isConfirmed) return;
-      Swal.fire({
+      LENDIX_ALERT.fire({
         title: "Corrigiendo pago",
         allowOutsideClick: false,
-        didOpen: () => Swal.showLoading(),
+        didOpen: () => LENDIX_ALERT.showLoading(),
       });
       this.http
         .put("/api/v1/payments/" + payment.id + "/date", {
@@ -1219,7 +1366,7 @@ export class AppComponent {
           next: () => {
             this.loadPayments();
             this.loadCustomers();
-            Swal.fire({
+            LENDIX_ALERT.fire({
               icon: "success",
               title: "Fecha corregida",
               text: "La puntualidad y el score usarán la fecha efectiva.",
@@ -1228,7 +1375,7 @@ export class AppComponent {
             });
           },
           error: (e) =>
-            Swal.fire(
+            LENDIX_ALERT.fire(
               "No se pudo corregir",
               e?.error?.message || "El pago no existe o ya fue revertido.",
               "error",
@@ -1237,7 +1384,7 @@ export class AppComponent {
     });
   }
   reversePayment(payment: any) {
-    Swal.fire({
+    LENDIX_ALERT.fire({
       title: "¿Revertir pago?",
       text: "El importe volverá a la cuota y se recalculará el saldo.",
       input: "text",
@@ -1249,10 +1396,10 @@ export class AppComponent {
         !value?.trim() ? "Indica el motivo" : undefined,
     }).then((result) => {
       if (!result.isConfirmed) return;
-      Swal.fire({
+      LENDIX_ALERT.fire({
         title: "Revirtiendo pago",
         allowOutsideClick: false,
-        didOpen: () => Swal.showLoading(),
+        didOpen: () => LENDIX_ALERT.showLoading(),
       });
       this.http
         .post("/api/v1/payments/" + payment.id + "/reverse", {
@@ -1262,14 +1409,14 @@ export class AppComponent {
           next: () => {
             this.loadPayments();
             this.load();
-            Swal.fire(
+            LENDIX_ALERT.fire(
               "Pago revertido",
               "La operación quedó registrada en auditoría.",
               "success",
             );
           },
           error: () =>
-            Swal.fire("Error", "No se pudo revertir el pago.", "error"),
+            LENDIX_ALERT.fire("Error", "No se pudo revertir el pago.", "error"),
         });
     });
   }
@@ -1280,7 +1427,7 @@ export class AppComponent {
       .get<any>("/api/v1/loans/" + loan.id + "/early-settlement")
       .subscribe({
         next: (q) => {
-          Swal.fire({
+          LENDIX_ALERT.fire({
             title: "Liquidación anticipada",
             html:
               "<div style='text-align:left'>Capital pendiente: <b>" +
@@ -1296,16 +1443,16 @@ export class AppComponent {
             cancelButtonText: "Volver",
           }).then((result) => {
             if (!result.isConfirmed) return;
-            Swal.fire({
+            LENDIX_ALERT.fire({
               title: "Procesando",
               allowOutsideClick: false,
-              didOpen: () => Swal.showLoading(),
+              didOpen: () => LENDIX_ALERT.showLoading(),
             });
             this.http
               .post("/api/v1/loans/" + loan.id + "/early-settlement", {})
               .subscribe({
                 next: () => {
-                  Swal.fire(
+                  LENDIX_ALERT.fire(
                     "Préstamo liquidado",
                     "El préstamo quedó en historial.",
                     "success",
@@ -1314,7 +1461,7 @@ export class AppComponent {
                   this.load();
                 },
                 error: () =>
-                  Swal.fire(
+                  LENDIX_ALERT.fire(
                     "Error",
                     "No se pudo liquidar el préstamo.",
                     "error",
@@ -1323,22 +1470,45 @@ export class AppComponent {
           });
         },
         error: () =>
-          Swal.fire("Error", "No se pudo calcular la liquidación.", "error"),
+          LENDIX_ALERT.fire("Error", "No se pudo calcular la liquidación.", "error"),
       });
   }
   openLoan(l: any) {
-    this.selectedLoan.set(l);
+    const requestId = ++this.loanDetailRequest;
+    this.selectedLoan.set(null);
+    this.installments.set([]);
+    this.loanDetailLoading.set(true);
     this.http
       .get<any[]>("/api/v1/loans/" + l.id + "/installments")
       .subscribe({
-        next: (d) => this.installments.set(d),
-        error: () => this.installments.set([]),
+        next: (d) => {
+          if (requestId !== this.loanDetailRequest) return;
+          this.installments.set(d);
+          this.selectedLoan.set(l);
+          this.loanDetailLoading.set(false);
+        },
+        error: (e) => {
+          if (requestId !== this.loanDetailRequest) return;
+          this.installments.set([]);
+          this.loanDetailLoading.set(false);
+          LENDIX_ALERT.fire("No se pudo cargar", this.apiErrorMessage(e) || "No se pudo cargar el detalle del préstamo.", "error");
+        },
       });
   }
+  closeLoanDetail() {
+    this.loanDetailRequest++;
+    this.loanDetailLoading.set(false);
+    this.selectedLoan.set(null);
+    this.installments.set([]);
+  }
   loadCustomers() {
+    const requestId = ++this.customerListRequest;
     this.http
       .get<any[]>("/api/v1/customers?includeInactive=true")
-      .subscribe({ next: (d) => this.customers.set(d), error: () => {} });
+      .subscribe({
+        next: (d) => { if (requestId === this.customerListRequest) this.customers.set(d); },
+        error: () => {},
+      });
   }
   filteredCustomers() {
     const filter = this.customerFilter();
@@ -1367,6 +1537,15 @@ export class AppComponent {
   }
   setCustomerFilter(value: string) {
     this.customerFilter.set(value);
+  }
+  private apiErrorMessage(error: any): string {
+    const payload = error?.error;
+    if (typeof payload === "string" && payload.trim()) return payload;
+    if (typeof payload?.message === "string" && payload.message.trim()) return payload.message;
+    if (payload?.errors && typeof payload.errors === "object") {
+      return Object.values(payload.errors).filter(Boolean).join("<br>");
+    }
+    return "";
   }
   customerScoreValue(c: any) {
     const paid = Number(c.paid_installments || 0),
@@ -1404,14 +1583,14 @@ export class AppComponent {
     const ctx = canvas.getContext("2d")!;
     const score = this.customerScoreValue(c),
       risk = this.customerRisk(c),
-      tone = score >= 750 ? "#20b486" : score >= 600 ? "#d79728" : "#d65361";
-    ctx.fillStyle = "#f6f7fb";
+      tone = score >= 750 ? "#327986" : score >= 600 ? "#d79728" : "#d65361";
+    ctx.fillStyle = "#f3faf8";
     ctx.fillRect(0, 0, 1200, 760);
-    ctx.fillStyle = "#191634";
+    ctx.fillStyle = "#123744";
     ctx.fillRect(0, 0, 1200, 170);
-    ctx.fillStyle = "#35c797";
+    ctx.fillStyle = "#327986";
     ctx.fillRect(60, 48, 62, 62);
-    ctx.fillStyle = "#191634";
+    ctx.fillStyle = "#123744";
     ctx.font = "bold 44px Arial";
     ctx.fillText("L", 79, 94);
     ctx.fillStyle = "#fff";
@@ -1419,7 +1598,7 @@ export class AppComponent {
     ctx.fillText("LENDIX", 145, 89);
     ctx.font = "18px Arial";
     ctx.fillText("Reporte de comportamiento crediticio", 145, 120);
-    ctx.fillStyle = "#191634";
+    ctx.fillStyle = "#123744";
     ctx.font = "bold 34px Arial";
     ctx.fillText(String(c.full_name || ""), 60, 245);
     ctx.font = "22px Arial";
@@ -1431,7 +1610,7 @@ export class AppComponent {
     ctx.beginPath();
     ctx.arc(145, 455, 24, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#191634";
+    ctx.fillStyle = "#123744";
     ctx.font = "bold 30px Arial";
     ctx.fillText("SCORE CREDITICIO", 200, 435);
     ctx.font = "bold 42px Arial";
@@ -1439,7 +1618,7 @@ export class AppComponent {
     ctx.font = "24px Arial";
     ctx.fillText(risk, 700, 465);
     ctx.font = "20px Arial";
-    ctx.fillStyle = "#69708a";
+    ctx.fillStyle = "#6c8589";
     ctx.fillText(
       "Pagos puntuales: " + Number(c.on_time_installments || 0),
       60,
@@ -1451,7 +1630,7 @@ export class AppComponent {
       650,
       620,
     );
-    ctx.fillStyle = "#191634";
+    ctx.fillStyle = "#123744";
     ctx.font = "18px Arial";
     ctx.fillText(
       "Lendix · Evaluación interna basada en el historial registrado",
@@ -1459,7 +1638,7 @@ export class AppComponent {
       700,
     );
     const image = canvas.toDataURL("image/png");
-    Swal.fire({
+    LENDIX_ALERT.fire({
       title: "Reporte del cliente",
       html:
         '<img class="voucher-preview" src="' +
@@ -1484,14 +1663,14 @@ export class AppComponent {
               await navigator.clipboard.write([
                 new ClipboardItem({ "image/png": blob }),
               ]);
-              Swal.fire({
+              LENDIX_ALERT.fire({
                 icon: "success",
                 title: "Imagen copiada",
                 timer: 1200,
                 showConfirmButton: false,
               });
             } catch (e) {
-              Swal.showValidationMessage(
+              LENDIX_ALERT.showValidationMessage(
                 "No se pudo copiar; descarga la imagen",
               );
             }
@@ -1529,7 +1708,7 @@ export class AppComponent {
       if (c.phone.invalid)
         errors.push("• Teléfono: debe contener exactamente 9 dígitos");
       if (c.email.invalid) errors.push("• Correo: tiene un formato inválido");
-      Swal.fire({
+      LENDIX_ALERT.fire({
         title: "Revisa los datos",
         html: errors.join("<br>"),
         icon: "warning",
@@ -1539,21 +1718,28 @@ export class AppComponent {
     }
     this.savingCustomer.set(true);
     const editing = this.editingCustomer();
+    const customerData = {
+      ...this.customerForm.getRawValue(),
+      fullName: this.customerForm.controls.fullName.value
+        .replace(/[^\p{L}\p{M} '\-]/gu, "")
+        .replace(/\s+/g, " ")
+        .trim(),
+    };
     const request = editing
       ? this.http.put(
           "/api/v1/customers/" + editing.id,
-          this.customerForm.getRawValue(),
+          customerData,
         )
       : this.http.post("/api/v1/customers", {
-          ...this.customerForm.getRawValue(),
+          ...customerData,
           requestId: crypto.randomUUID(),
         });
-    Swal.fire({
+    LENDIX_ALERT.fire({
       title: editing ? "Actualizando cliente" : "Guardando cliente",
       text: "Conectando con Lendix...",
       allowOutsideClick: false,
       allowEscapeKey: false,
-      didOpen: () => Swal.showLoading(),
+      didOpen: () => LENDIX_ALERT.showLoading(),
     });
     request.subscribe({
       next: () => {
@@ -1562,7 +1748,7 @@ export class AppComponent {
         this.showCustomer.set(false);
         this.customerForm.reset();
         this.load();
-        Swal.fire({
+        LENDIX_ALERT.fire({
           title: editing ? "Cliente actualizado" : "Cliente guardado",
           text: "La información se guardó correctamente.",
           icon: "success",
@@ -1573,9 +1759,9 @@ export class AppComponent {
       error: (e) => {
         this.savingCustomer.set(false);
         const message =
-          e?.error?.message ||
+          this.apiErrorMessage(e) ||
           "No se pudo guardar el cliente. Revisa los datos e inténtalo nuevamente.";
-        Swal.fire({
+        LENDIX_ALERT.fire({
           title: "No se pudo guardar",
           html:
             message +
@@ -1590,11 +1776,11 @@ export class AppComponent {
     if (this.loanForm.invalid || this.savingLoan()) return;
     this.savingLoan.set(true);
     this.loanError.set("");
-    Swal.fire({
+    LENDIX_ALERT.fire({
       title: "Creando préstamo",
       text: "Guardando operación...",
       allowOutsideClick: false,
-      didOpen: () => Swal.showLoading(),
+      didOpen: () => LENDIX_ALERT.showLoading(),
     });
     const payload = {
       ...this.loanForm.getRawValue(),
@@ -1603,7 +1789,7 @@ export class AppComponent {
     this.http.post("/api/v1/loans", payload).subscribe({
       next: () => {
         this.savingLoan.set(false);
-        Swal.fire(
+        LENDIX_ALERT.fire(
           "Préstamo creado",
           "La operación se registró correctamente.",
           "success",
@@ -1629,7 +1815,7 @@ export class AppComponent {
           e?.error?.message ||
           "No se pudo conectar con la base de datos. Intenta nuevamente.";
         this.loanError.set(message);
-        Swal.fire("No se pudo crear", message, "error");
+        LENDIX_ALERT.fire("No se pudo crear", message, "error");
       },
     });
   }
@@ -1643,11 +1829,11 @@ export class AppComponent {
   createOwnerLoan() {
     if (this.ownerLoanForm.invalid || this.savingOwnerLoan()) return;
     this.savingOwnerLoan.set(true);
-    Swal.fire({ title: "Creando préstamo del propietario", text: "Interés 0% · guardando...", allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    LENDIX_ALERT.fire({ title: "Creando préstamo del propietario", text: "Interés 0% · guardando...", allowOutsideClick: false, didOpen: () => LENDIX_ALERT.showLoading() });
     const value = this.ownerLoanForm.getRawValue();
     this.http.post("/api/v1/loans", { ...value, termCount: 1, paymentFrequency: "MONTHLY", interestRate: 0, ratePeriod: "TOTAL", disbursementDate: new Date().toISOString().slice(0, 10), requestId: crypto.randomUUID() }).subscribe({
-      next: () => { this.savingOwnerLoan.set(false); this.ownerLoanForm.reset({ customerId: "", principal: null as any, firstDueDate: new Date().toISOString().slice(0, 10) }); this.load(); Swal.fire("Préstamo creado", "Se registró sin intereses y con abonos libres.", "success"); },
-      error: (e) => { this.savingOwnerLoan.set(false); Swal.fire("No se pudo guardar", e?.error?.message || "Revisa los datos.", "error"); },
+      next: () => { this.savingOwnerLoan.set(false); this.ownerLoanForm.reset({ customerId: "", principal: null as any, firstDueDate: new Date().toISOString().slice(0, 10) }); this.load(); LENDIX_ALERT.fire("Préstamo creado", "Se registró sin intereses y con abonos libres.", "success"); },
+      error: (e) => { this.savingOwnerLoan.set(false); LENDIX_ALERT.fire("No se pudo guardar", e?.error?.message || "Revisa los datos.", "error"); },
     });
   }
   syncFirstDueDate() {
@@ -1682,7 +1868,7 @@ export class AppComponent {
   createPayment() {
     if (this.paymentForm.invalid) return;
     const v = this.paymentForm.getRawValue();
-    Swal.fire({ title: "Guardando pago", allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    LENDIX_ALERT.fire({ title: "Guardando pago", allowOutsideClick: false, didOpen: () => LENDIX_ALERT.showLoading() });
     this.http.post<any>("/api/v1/loans/" + v.loanId + "/payments", {
       amount: Number(v.amount),
       paymentMethod: v.paymentMethod,
@@ -1694,15 +1880,19 @@ export class AppComponent {
         this.paymentForm.reset({ loanId: "", amount: null as any, paymentMethod: "CASH" });
         this.loadPayments();
         this.loadCustomers();
-        Swal.fire("Pago registrado", "El pago se guardó correctamente.", "success");
+        LENDIX_ALERT.fire("Pago registrado", "El pago se guardó correctamente.", "success");
       },
-      error: () => Swal.fire("Error", "No se pudo registrar el pago.", "error"),
+      error: (e) => LENDIX_ALERT.fire(
+        "No se pudo registrar el pago",
+        e?.error?.message || "Revisa el importe, la cuota seleccionada y la sesión activa.",
+        "error",
+      ),
     });
   }
   cancelLoan() {
     const loan = this.selectedLoan();
     if (!loan) return;
-    Swal.fire({
+    LENDIX_ALERT.fire({
       title: "¿Cancelar préstamo?",
       text: "Se moverá al historial como cancelado.",
       icon: "warning",
@@ -1711,14 +1901,14 @@ export class AppComponent {
       cancelButtonText: "Volver",
     }).then((result) => {
       if (!result.isConfirmed) return;
-      Swal.fire({
+      LENDIX_ALERT.fire({
         title: "Cancelando",
         allowOutsideClick: false,
-        didOpen: () => Swal.showLoading(),
+        didOpen: () => LENDIX_ALERT.showLoading(),
       });
       this.http.post("/api/v1/loans/" + loan.id + "/cancel", {}).subscribe({
         next: () => {
-          Swal.fire(
+          LENDIX_ALERT.fire(
             "Préstamo cancelado",
             "La operación fue movida al historial.",
             "success",
@@ -1727,14 +1917,14 @@ export class AppComponent {
           this.load();
         },
         error: () =>
-          Swal.fire("Error", "No se pudo cancelar el préstamo.", "error"),
+          LENDIX_ALERT.fire("Error", "No se pudo cancelar el préstamo.", "error"),
       });
     });
   }
   liquidateLoan() {
     const loan = this.selectedLoan();
     if (!loan) return;
-    Swal.fire({
+    LENDIX_ALERT.fire({
       title: "¿Liquidar préstamo?",
       text: "Se recalculará el saldo y quedará cerrado.",
       icon: "warning",
@@ -1743,16 +1933,16 @@ export class AppComponent {
       cancelButtonText: "Cancelar",
     }).then((result) => {
       if (!result.isConfirmed) return;
-      Swal.fire({
+      LENDIX_ALERT.fire({
         title: "Procesando",
         allowOutsideClick: false,
-        didOpen: () => Swal.showLoading(),
+        didOpen: () => LENDIX_ALERT.showLoading(),
       });
       this.http
         .post("/api/v1/loans/" + loan.id + "/early-settlement", {})
         .subscribe({
           next: () => {
-            Swal.fire(
+            LENDIX_ALERT.fire(
               "Préstamo liquidado",
               "El préstamo quedó inactivo.",
               "success",
@@ -1761,14 +1951,14 @@ export class AppComponent {
             this.load();
           },
           error: () =>
-            Swal.fire("Error", "No se pudo liquidar el préstamo.", "error"),
+            LENDIX_ALERT.fire("Error", "No se pudo liquidar el préstamo.", "error"),
         });
     });
   }
   payInstallment(i: any) {
     const amount = Number(i.amount_due) - Number(i.amount_paid || 0);
     const loan = this.selectedLoan();
-    Swal.fire({
+    LENDIX_ALERT.fire({
       title: "Registrar abono o adelanto",
       text: "Puedes pagar una parte o toda la cuota. El saldo restante quedará pendiente.",
       html:
@@ -1786,7 +1976,7 @@ export class AppComponent {
           document.getElementById("swal-method") as HTMLSelectElement
         ).value;
         if (!value || value % 1 !== 0) {
-          Swal.showValidationMessage("Ingresa un monto entero válido");
+          LENDIX_ALERT.showValidationMessage("Ingresa un monto entero válido");
           return false;
         }
         return {
@@ -1807,10 +1997,10 @@ export class AppComponent {
           : undefined,
     }).then((result) => {
       if (!result.isConfirmed) return;
-      Swal.fire({
+      LENDIX_ALERT.fire({
         title: "Guardando pago",
         allowOutsideClick: false,
-        didOpen: () => Swal.showLoading(),
+        didOpen: () => LENDIX_ALERT.showLoading(),
       });
       this.http
         .post<any>("/api/v1/loans/" + loan.id + "/payments", {
@@ -1834,8 +2024,12 @@ export class AppComponent {
             this.load();
             this.showVoucher(payment, i);
           },
-          error: () =>
-            Swal.fire("Error", "No se pudo registrar el pago.", "error"),
+          error: (e) =>
+            LENDIX_ALERT.fire(
+              "No se pudo registrar",
+              this.apiErrorMessage(e) || "Revisa el monto, la cuota y la sesión activa.",
+              "error",
+            ),
         });
     });
   }
@@ -1855,14 +2049,14 @@ export class AppComponent {
     canvas.width = 1000;
     canvas.height = 700;
     const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#f5f7fb";
+    ctx.fillStyle = "#f3faf8";
     ctx.fillRect(0, 0, 1000, 700);
-    ctx.fillStyle = "#191634";
+    ctx.fillStyle = "#123744";
     ctx.fillRect(0, 0, 1000, 140);
     ctx.fillStyle = "#fff";
     ctx.font = "bold 44px Arial";
     ctx.fillText("LENDIX", 55, 88);
-    ctx.fillStyle = "#191634";
+    ctx.fillStyle = "#123744";
     ctx.font = "bold 32px Arial";
     ctx.fillText("COMPROBANTE DE PAGO", 55, 220);
     ctx.font = "25px Arial";
@@ -1880,11 +2074,11 @@ export class AppComponent {
       "Fecha: " + now.toLocaleDateString("es-PE"),
       "Hora: " + now.toLocaleTimeString("es-PE"),
     ].forEach((line, n) => ctx.fillText(line, 55, 295 + n * 52));
-    ctx.fillStyle = "#20b486";
+    ctx.fillStyle = "#327986";
     ctx.font = "bold 30px Arial";
     ctx.fillText("PAGO REGISTRADO", 665, 640);
     const image = canvas.toDataURL("image/png");
-    Swal.fire({
+    LENDIX_ALERT.fire({
       title: "Voucher listo",
       html:
         '<img class="voucher-preview" src="' +
@@ -1908,7 +2102,7 @@ export class AppComponent {
             await navigator.clipboard.write([
               new ClipboardItem({ "image/png": blob }),
             ]);
-            Swal.showValidationMessage("Imagen copiada");
+            LENDIX_ALERT.showValidationMessage("Imagen copiada");
           });
       },
     });
@@ -1923,11 +2117,21 @@ export class AppComponent {
         this.showVoucher(payment, i);
       },
       error: () =>
-        Swal.fire("Error", "No se pudo recuperar el voucher.", "error"),
+        LENDIX_ALERT.fire("Error", "No se pudo recuperar el voucher.", "error"),
     });
   }
   money(v: any) {
     return `S/ ${Number(v || 0).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+  escapeHtml(value: any) {
+    const text = String(value ?? "");
+    return text.replace(/[&<>'"]/g, (character) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      "'": "&#39;",
+      '"': "&quot;",
+    }[character] || character));
   }
   loadCapital() {
     this.http
@@ -1956,10 +2160,10 @@ export class AppComponent {
   createCapitalContribution() {
     if (this.capitalForm.invalid || this.savingCapital()) return;
     this.savingCapital.set(true);
-    Swal.fire({
+    LENDIX_ALERT.fire({
       title: "Guardando aporte",
       allowOutsideClick: false,
-      didOpen: () => Swal.showLoading(),
+      didOpen: () => LENDIX_ALERT.showLoading(),
     });
     this.http
       .post("/api/v1/capital-contributions", this.capitalForm.getRawValue())
@@ -1974,7 +2178,7 @@ export class AppComponent {
             notes: "",
           });
           this.loadCapital();
-          Swal.fire({
+          LENDIX_ALERT.fire({
             icon: "success",
             title: "Aporte registrado",
             timer: 1800,
@@ -1983,7 +2187,7 @@ export class AppComponent {
         },
         error: (e) => {
           this.savingCapital.set(false);
-          Swal.fire(
+          LENDIX_ALERT.fire(
             "No se pudo guardar",
             e?.error?.message || "Revisa los datos.",
             "error",
@@ -1994,10 +2198,10 @@ export class AppComponent {
   registerCapitalReturn(item: any) {
     const pending = Number(item.pending_amount || 0);
     if (pending <= 0) {
-      Swal.fire("Aporte saldado", "No queda saldo pendiente.", "info");
+      LENDIX_ALERT.fire("Aporte saldado", "No queda saldo pendiente.", "info");
       return;
     }
-    Swal.fire({
+    LENDIX_ALERT.fire({
       title: "Registrar devolución",
       html: `<p style="text-align:left">${this.contributorLabel(item.contributor)} · pendiente <b>${this.money(pending)}</b></p><input id="capital-return" class="swal2-input" type="number" min="1" max="${pending}" step="1" placeholder="Monto a devolver">`,
       showCancelButton: true,
@@ -2008,7 +2212,7 @@ export class AppComponent {
           (document.getElementById("capital-return") as HTMLInputElement).value,
         );
         if (!Number.isInteger(amount) || amount <= 0 || amount > pending) {
-          Swal.showValidationMessage(
+          LENDIX_ALERT.showValidationMessage(
             "Ingresa un monto entero dentro del saldo pendiente",
           );
           return false;
@@ -2017,17 +2221,17 @@ export class AppComponent {
       },
     }).then((result) => {
       if (!result.isConfirmed) return;
-      Swal.fire({
+      LENDIX_ALERT.fire({
         title: "Guardando devolución",
         allowOutsideClick: false,
-        didOpen: () => Swal.showLoading(),
+        didOpen: () => LENDIX_ALERT.showLoading(),
       });
       this.http
         .post(`/api/v1/capital-contributions/${item.id}/return`, result.value)
         .subscribe({
           next: () => {
             this.loadCapital();
-            Swal.fire({
+            LENDIX_ALERT.fire({
               icon: "success",
               title: "Devolución registrada",
               timer: 1600,
@@ -2035,7 +2239,7 @@ export class AppComponent {
             });
           },
           error: (e) =>
-            Swal.fire(
+            LENDIX_ALERT.fire(
               "No se pudo registrar",
               e?.error?.message || "Inténtalo nuevamente.",
               "error",
@@ -2046,10 +2250,10 @@ export class AppComponent {
   downloadSchedulePdf() {
     const loan = this.selectedLoan();
     if (!loan) return;
-    Swal.fire({
+    LENDIX_ALERT.fire({
       title: "Generando cronograma",
       allowOutsideClick: false,
-      didOpen: () => Swal.showLoading(),
+      didOpen: () => LENDIX_ALERT.showLoading(),
     });
     this.http
       .get(`/api/v1/loans/${loan.id}/schedule.pdf`, { responseType: "blob" })
@@ -2063,7 +2267,7 @@ export class AppComponent {
           Swal.close();
         },
         error: () =>
-          Swal.fire(
+          LENDIX_ALERT.fire(
             "Error",
             "No se pudo generar el PDF del cronograma.",
             "error",
@@ -2075,7 +2279,7 @@ export class AppComponent {
     const rows = this.installments();
     if (!loan || !rows.length) return;
     const image = this.buildScheduleImage(loan, rows);
-    Swal.fire({
+    LENDIX_ALERT.fire({
       title: "Cronograma listo",
       html:
         '<img class="voucher-preview" src="' +
@@ -2100,14 +2304,14 @@ export class AppComponent {
               await navigator.clipboard.write([
                 new ClipboardItem({ "image/png": blob }),
               ]);
-              Swal.fire({
+              LENDIX_ALERT.fire({
                 icon: "success",
                 title: "Imagen copiada",
                 timer: 1200,
                 showConfirmButton: false,
               });
             } catch (e) {
-              Swal.showValidationMessage(
+              LENDIX_ALERT.showValidationMessage(
                 "No se pudo copiar; descarga la imagen",
               );
             }
@@ -2120,10 +2324,10 @@ export class AppComponent {
     canvas.width = 1400;
     canvas.height = 500 + rows.length * 70;
     const ctx = canvas.getContext("2d")!;
-    const ink = "#191634",
-      green = "#35c797",
-      muted = "#69708a";
-    ctx.fillStyle = "#f7f8fc";
+    const ink = "#123744",
+      green = "#327986",
+      muted = "#6c8589";
+    ctx.fillStyle = "#f3faf8";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = ink;
     ctx.fillRect(0, 0, canvas.width, 170);
@@ -2165,7 +2369,7 @@ export class AppComponent {
       const y = 420 + n * 70,
         paid = Number(row.amount_paid || 0),
         due = Number(row.amount_due || 0);
-      ctx.strokeStyle = "#e7e9f1";
+      ctx.strokeStyle = "#d7ebe7";
       ctx.beginPath();
       ctx.moveTo(54, y - 30);
       ctx.lineTo(1346, y - 30);
@@ -2216,7 +2420,7 @@ export class AppComponent {
   editLoan() {
     const loan = this.selectedLoan();
     if (!loan) return;
-    Swal.fire({
+    LENDIX_ALERT.fire({
       title: "Editar préstamo",
       html:
         '<select id="edit-frequency" class="swal2-select"><option value="WEEKLY">Semanal</option><option value="MONTHLY">Mensual</option><option value="DAILY">Diaria</option><option value="BIWEEKLY">Quincenal</option></select><select id="edit-rate-period" class="swal2-select"><option value="MONTHLY">Tasa por período</option><option value="TOTAL">30% total del préstamo</option></select><label style="display:block;text-align:left;margin:14px 20px 4px;font-weight:600">Primera fecha de pago</label><input id="edit-first-due-date" type="date" class="swal2-input" style="width:calc(100% - 40px);margin:0 20px" />',
@@ -2239,10 +2443,10 @@ export class AppComponent {
       cancelButtonText: "Cancelar",
     }).then((result) => {
       if (!result.isConfirmed) return;
-      Swal.fire({
+      LENDIX_ALERT.fire({
         title: "Actualizando préstamo",
         allowOutsideClick: false,
-        didOpen: () => Swal.showLoading(),
+        didOpen: () => LENDIX_ALERT.showLoading(),
       });
       const payload = {
         principal: Number(loan.principal),
@@ -2257,7 +2461,7 @@ export class AppComponent {
           this.selectedLoan.set(updated);
           this.openLoan(updated);
           this.load();
-          Swal.fire({
+          LENDIX_ALERT.fire({
             icon: "success",
             title: "Préstamo actualizado",
             timer: 1600,
@@ -2265,7 +2469,7 @@ export class AppComponent {
           });
         },
         error: (e) =>
-          Swal.fire(
+          LENDIX_ALERT.fire(
             "No se pudo editar",
             e?.error?.message ||
               "Solo se pueden editar préstamos sin pagos registrados.",
@@ -2277,7 +2481,7 @@ export class AppComponent {
   increasePrincipal() {
     const loan = this.selectedLoan();
     if (!loan) return;
-    Swal.fire({
+    LENDIX_ALERT.fire({
       title: "Aumentar capital",
       html:
         `<p style="text-align:left;margin:0 20px 8px">Capital actual: <b>${this.money(loan.principal)}</b></p><p style="text-align:left;margin:0 20px 12px;color:#667085">El aumento se sumará al préstamo y se recalcularán las cuotas pendientes conservando los pagos ya registrados.</p><input id="increase-principal" class="swal2-input" type="number" min="1" step="1" placeholder="Monto adicional" />`,
@@ -2287,32 +2491,32 @@ export class AppComponent {
       preConfirm: () => {
         const value = Number((document.getElementById("increase-principal") as HTMLInputElement).value);
         if (!Number.isInteger(value) || value <= 0) {
-          Swal.showValidationMessage("Ingresa un monto entero mayor que 0");
+          LENDIX_ALERT.showValidationMessage("Ingresa un monto entero mayor que 0");
           return false;
         }
         return { amount: value };
       },
     }).then((result) => {
       if (!result.isConfirmed) return;
-      Swal.fire({
+      LENDIX_ALERT.fire({
         title: "Recalculando préstamo",
         text: "Actualizando capital, intereses y cuotas pendientes...",
         allowOutsideClick: false,
-        didOpen: () => Swal.showLoading(),
+        didOpen: () => LENDIX_ALERT.showLoading(),
       });
       this.http.post<any>(`/api/v1/loans/${loan.id}/increase-principal`, result.value).subscribe({
         next: (updated) => {
           this.selectedLoan.set(updated);
           this.openLoan(updated);
           this.load();
-          Swal.fire({
+          LENDIX_ALERT.fire({
             icon: "success",
             title: "Capital aumentado",
             text: `Nuevo capital: ${this.money(updated.principal)} · Total programado: ${this.money(updated.total_due)}`,
             confirmButtonText: "Entendido",
           });
         },
-        error: (e) => Swal.fire("No se pudo aumentar", e?.error?.message || "No se pudo recalcular el préstamo.", "error"),
+        error: (e) => LENDIX_ALERT.fire("No se pudo aumentar", e?.error?.message || "No se pudo recalcular el préstamo.", "error"),
       });
     });
   }
