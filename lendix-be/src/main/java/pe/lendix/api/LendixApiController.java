@@ -5,7 +5,6 @@ import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 import java.util.List;
-import java.util.ArrayList;
 import java.util.HashMap;
 import org.springframework.http.HttpStatus;
 import org.springframework.r2dbc.core.DatabaseClient;
@@ -361,10 +360,6 @@ public class LendixApiController {
         var paymentRows = payments.stream().map(p -> List.of(String.valueOf(p.get("paid_at")), "S/ " + p.get("amount"), String.valueOf(p.get("payment_method")), String.valueOf(p.get("notes")))).toList();
         return reportPdf.render("Reporte del préstamo", "Detalle operativo y trazabilidad de pagos", List.of(new ReportPdfRenderer.Section("Resumen", List.of("Concepto", "Valor"), summary), new ReportPdfRenderer.Section("Cuotas", List.of("N°", "Vencimiento", "Importe", "Pagado", "Estado"), installmentRows), new ReportPdfRenderer.Section("Pagos registrados", List.of("Fecha", "Importe", "Método", "Nota"), paymentRows)));
     }
-    private byte[] simplePdf(String... lines) { try (var doc=new PDDocument(); var out=new ByteArrayOutputStream()) {
-        PDPage page = new PDPage(); doc.addPage(page); PDPageContentStream cs = new PDPageContentStream(doc, page); cs.beginText(); cs.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD), 18); cs.newLineAtOffset(52, 740); cs.showText(cleanPdf(lines.length == 0 ? "LENDIX" : lines[0])); cs.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 10); float y = 704;
-        for (int index = 1; index < lines.length; index++) { String value = cleanPdf(lines[index]); if (value.isBlank()) value = " "; while (!value.isEmpty()) { if (y < 54) { cs.endText(); cs.close(); page = new PDPage(); doc.addPage(page); cs = new PDPageContentStream(doc, page); cs.beginText(); cs.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 10); cs.newLineAtOffset(52, 740); y = 740; } int length = Math.min(108, value.length()); int split = value.lastIndexOf(' ', length); if (split < 30) split = length; cs.newLineAtOffset(0, y == 740 ? 0 : -16); cs.showText(value.substring(0, split)); value = value.substring(split).trim(); y -= 16; } }
-        cs.endText(); cs.close(); doc.save(out); return out.toByteArray(); } catch(Exception e){ throw new IllegalStateException("No se pudo generar el PDF",e); } }
     private String cleanPdf(String value) { return String.valueOf(value == null ? "" : value).replaceAll("[^\\x20-\\x7E]", " "); }
 
     @PostMapping("/loans/{id}/extension")
@@ -373,7 +368,7 @@ public class LendixApiController {
     @GetMapping("/cash/movements")
     public Flux<Map<String,Object>> cashMovements() { return db.sql("SELECT * FROM cash_movements ORDER BY created_at DESC").fetch().all(); }
     @PostMapping("/cash/movements")
-    public Mono<Map<String,Object>> cashMovement(@Valid @RequestBody CashRequest r) { if(r.amount()==null||r.amount().signum()<=0)return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,"El importe debe ser positivo")); return db.sql("INSERT INTO cash_movements(movement_type,amount,source,reference_id,notes) VALUES(:type,:amount,:source,:reference,:notes) RETURNING *").bind("type",r.movementType()).bind("amount",r.amount()).bind("source",r.source()).bind("reference",r.referenceId()).bind("notes",r.notes()).fetch().one(); }
+    public Mono<Map<String,Object>> cashMovement(@Valid @RequestBody CashRequest r) { if(r.amount()==null||r.amount().signum()<=0)return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,"El importe debe ser positivo")); var query = db.sql("INSERT INTO cash_movements(movement_type,amount,source,reference_id,notes) VALUES(:type,:amount,:source,:reference,:notes) RETURNING *").bind("type",r.movementType()).bind("amount",r.amount()).bind("source",r.source()).bind("notes",r.notes()==null?"":r.notes()); query = r.referenceId()==null ? query.bindNull("reference", UUID.class) : query.bind("reference", r.referenceId()); return query.fetch().one(); }
 
     @PostMapping("/loans/{id}/payments")
     public Mono<Map<String,Object>> registerPayment(@PathVariable UUID id, @Valid @RequestBody PaymentRequest r) {
