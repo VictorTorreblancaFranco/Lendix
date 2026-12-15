@@ -894,6 +894,15 @@ const LENDIX_ALERT = Swal.mixin({
                         ✎</button
                       ><button
                         type="button"
+                        class="icon-action report-action"
+                        *ngIf="!p.reversed_at"
+                        data-tooltip="Corregir medio de pago"
+                        aria-label="Corregir medio de pago"
+                        (click)="correctPaymentMethod(p)"
+                      >
+                        ◇</button
+                      ><button
+                        type="button"
                         class="icon-action cancel-button"
                         *ngIf="!p.reversed_at"
                         data-tooltip="Revertir pago"
@@ -1370,6 +1379,52 @@ export class AppComponent {
               icon: "success",
               title: "Fecha corregida",
               text: "La puntualidad y el score usarán la fecha efectiva.",
+              timer: 1800,
+              showConfirmButton: false,
+            });
+          },
+          error: (e) =>
+            LENDIX_ALERT.fire(
+              "No se pudo corregir",
+              e?.error?.message || "El pago no existe o ya fue revertido.",
+              "error",
+            ),
+        });
+    });
+  }
+  correctPaymentMethod(payment: any) {
+    LENDIX_ALERT.fire({
+      title: "Corregir medio de pago",
+      text: "Solo cambiará el medio registrado; el importe y el saldo no se modificarán.",
+      input: "select",
+      inputOptions: {
+        CASH: "Efectivo",
+        YAPE: "Yape",
+        PLIN: "Plin",
+        TRANSFER: "Transferencia",
+      },
+      inputValue: payment.payment_method || "CASH",
+      showCancelButton: true,
+      confirmButtonText: "Guardar medio",
+      cancelButtonText: "Cancelar",
+    }).then((result) => {
+      if (!result.isConfirmed || !result.value) return;
+      LENDIX_ALERT.fire({
+        title: "Actualizando pago",
+        allowOutsideClick: false,
+        didOpen: () => LENDIX_ALERT.showLoading(),
+      });
+      this.http
+        .put("/api/v1/payments/" + payment.id + "/method", {
+          paymentMethod: result.value,
+        })
+        .subscribe({
+          next: () => {
+            this.loadPayments();
+            LENDIX_ALERT.fire({
+              icon: "success",
+              title: "Medio de pago corregido",
+              text: "El voucher mostrará el nuevo medio.",
               timer: 1800,
               showConfirmButton: false,
             });
@@ -2013,6 +2068,7 @@ export class AppComponent {
         })
         .subscribe({
           next: (payment) => {
+            LENDIX_ALERT.close();
             i.status =
               Number(i.amount_paid || 0) + Number(result.value.amount) >=
               Number(i.amount_due)
@@ -2020,9 +2076,9 @@ export class AppComponent {
                 : "PARTIAL";
             i.amount_paid =
               Number(i.amount_paid || 0) + Number(result.value.amount);
-            this.openLoan(loan);
             this.load();
-            this.showVoucher(payment, i);
+            this.loadPayments();
+            this.showVoucher(payment, i, loan);
           },
           error: (e) =>
             LENDIX_ALERT.fire(
@@ -2043,8 +2099,12 @@ export class AppComponent {
     if (today === dueDate) return "A TIEMPO";
     return "CON RETRASO";
   }
-  showVoucher(payment: any, i: any) {
-    const loan = this.selectedLoan();
+  showVoucher(payment: any, i: any, loanOverride?: any) {
+    const loan = loanOverride || this.selectedLoan();
+    if (!loan) {
+      LENDIX_ALERT.fire("Pago registrado", "El pago se guardó correctamente.", "success");
+      return;
+    }
     const canvas = document.createElement("canvas");
     canvas.width = 1000;
     canvas.height = 700;

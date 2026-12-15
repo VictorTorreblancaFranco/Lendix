@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.List;
 import java.util.HashMap;
+import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.web.bind.annotation.*;
@@ -185,6 +186,24 @@ public class LendixApiController {
                         .flatMap(updated -> db.sql("INSERT INTO audit_log(action,entity_type,entity_id,details) VALUES('UPDATE','PAYMENT',:id,:details)")
                                 .bind("id", id)
                                 .bind("details", "Fecha corregida de " + previous.get("paid_at") + " a " + request.paidAt())
+                                .fetch().rowsUpdated().thenReturn(updated)));
+        return tx.transactional(flow);
+    }
+
+    @PutMapping("/payments/{id}/method")
+    public Mono<Map<String,Object>> correctPaymentMethod(@PathVariable UUID id, @Valid @RequestBody PaymentMethodRequest request) {
+        String method = request.paymentMethod() == null ? "" : request.paymentMethod().trim().toUpperCase();
+        if (!Set.of("CASH", "YAPE", "PLIN", "TRANSFER").contains(method)) {
+            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Medio de pago no válido"));
+        }
+        Mono<Map<String,Object>> flow = db.sql("SELECT id,payment_method FROM payments WHERE id=:id AND reversed_at IS NULL FOR UPDATE")
+                .bind("id", id).fetch().one()
+                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "El pago no existe o ya fue revertido")))
+                .flatMap(previous -> db.sql("UPDATE payments SET payment_method=:method WHERE id=:id RETURNING id,payment_method")
+                        .bind("method", method).bind("id", id).fetch().one()
+                        .flatMap(updated -> db.sql("INSERT INTO audit_log(action,entity_type,entity_id,details) VALUES('UPDATE','PAYMENT',:id,:details)")
+                                .bind("id", id)
+                                .bind("details", "Medio de pago corregido de " + previous.get("payment_method") + " a " + method)
                                 .fetch().rowsUpdated().thenReturn(updated)));
         return tx.transactional(flow);
     }
@@ -445,6 +464,7 @@ public class LendixApiController {
     public record IncreasePrincipalRequest(@NotNull @Positive BigDecimal amount) {}
     public record PaymentRequest(@NotNull @Positive BigDecimal amount, LocalDate paidAt, String paymentMethod, String notes, UUID installmentId, String requestId) {}
     public record PaymentDateRequest(@NotNull LocalDate paidAt) {}
+    public record PaymentMethodRequest(@NotBlank String paymentMethod) {}
     public record ReversePaymentRequest(@NotBlank @Size(max=500) String reason) {}
     public record ExtensionRequest(@NotNull LocalDate newDueDate, @Positive BigDecimal charge, @Size(max=500) String notes) {}
     public record RenewalRequest(@NotNull LocalDate newDueDate, @Positive BigDecimal charge, @Size(max=500) String notes) {}
