@@ -23,6 +23,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.r2dbc.core.DatabaseClient;
 import pe.lendix.auth.DatabaseReactiveUserDetailsService;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 @Configuration
 @EnableWebFluxSecurity
 public class SecurityConfig {
@@ -80,9 +83,30 @@ public class SecurityConfig {
     }
 
     @Bean
-    ReactiveUserDetailsService users(DatabaseClient db, @Value("${LENDIX_ADMIN_USERNAME:admin}") String username, @Value("${LENDIX_ADMIN_PASSWORD:}") String password, PasswordEncoder encoder) {
-        if (password.isBlank()) throw new IllegalStateException("LENDIX_ADMIN_PASSWORD debe configurarse");
-        return new DatabaseReactiveUserDetailsService(db, username, password, encoder);
+    ReactiveUserDetailsService users(DatabaseClient db,
+                                     @Value("${LENDIX_ADMIN_USERS:}") String configuredUsers,
+                                     @Value("${LENDIX_ADMIN_USERNAME:admin}") String legacyUsername,
+                                     @Value("${LENDIX_ADMIN_PASSWORD:}") String legacyPassword,
+                                     PasswordEncoder encoder) {
+        var users = new LinkedHashMap<String, org.springframework.security.core.userdetails.UserDetails>();
+        if (!configuredUsers.isBlank()) {
+            for (String entry : configuredUsers.split(";")) {
+                var parts = entry.trim().split("=", 2);
+                if (parts.length != 2 || parts[0].isBlank() || parts[1].isBlank()) {
+                    throw new IllegalStateException("LENDIX_ADMIN_USERS debe usar usuario=contraseña;usuario=contraseña");
+                }
+                users.put(parts[0].trim(), org.springframework.security.core.userdetails.User
+                        .withUsername(parts[0].trim())
+                        .password(encoder.encode(parts[1]))
+                        .roles("ADMIN")
+                        .build());
+            }
+        } else {
+            if (legacyPassword.isBlank()) throw new IllegalStateException("LENDIX_ADMIN_USERS o LENDIX_ADMIN_PASSWORD debe configurarse");
+            users.put(legacyUsername, org.springframework.security.core.userdetails.User
+                    .withUsername(legacyUsername).password(encoder.encode(legacyPassword)).roles("ADMIN").build());
+        }
+        return new DatabaseReactiveUserDetailsService(db, users);
     }
 
     @Bean

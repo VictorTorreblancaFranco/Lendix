@@ -6,18 +6,23 @@ import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import reactor.core.publisher.Mono;
 
-/** Reads application users from PostgreSQL and retains a controlled bootstrap fallback. */
+import java.util.Map;
+
+/** Reads the allow-listed administrator accounts from PostgreSQL with a controlled bootstrap fallback. */
 public class DatabaseReactiveUserDetailsService implements ReactiveUserDetailsService {
     private final DatabaseClient db;
-    private final UserDetails bootstrapUser;
+    private final Map<String, UserDetails> bootstrapUsers;
 
-    public DatabaseReactiveUserDetailsService(DatabaseClient db, String username, String password, org.springframework.security.crypto.password.PasswordEncoder encoder) {
+    public DatabaseReactiveUserDetailsService(DatabaseClient db, Map<String, UserDetails> bootstrapUsers) {
         this.db = db;
-        this.bootstrapUser = User.withUsername(username).password(encoder.encode(password)).roles("ADMIN").build();
+        this.bootstrapUsers = Map.copyOf(bootstrapUsers);
     }
 
     @Override
     public Mono<UserDetails> findByUsername(String username) {
+        if (!bootstrapUsers.containsKey(username)) {
+            return Mono.empty();
+        }
         return db.sql("SELECT username,password_hash,role,active FROM app_users WHERE username=:username")
                 .bind("username", username)
                 .fetch().one()
@@ -27,7 +32,6 @@ public class DatabaseReactiveUserDetailsService implements ReactiveUserDetailsSe
                         .disabled(!Boolean.TRUE.equals(row.get("active")))
                         .build())
                 .cast(UserDetails.class)
-                .switchIfEmpty(Mono.defer(() -> username.equals(bootstrapUser.getUsername())
-                        ? Mono.just(bootstrapUser) : Mono.empty()));
+                .switchIfEmpty(Mono.just(bootstrapUsers.get(username)));
     }
 }

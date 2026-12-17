@@ -8,7 +8,7 @@ set -euo pipefail
 #   export FLYWAY_URL='jdbc:postgresql://...'
 #   export FLYWAY_USER='...'
 #   export FLYWAY_PASSWORD='...'
-#   export LENDIX_ADMIN_PASSWORD='una-clave-segura'
+#   export LENDIX_ADMIN_USERS='usuario1=clave1;usuario2=clave2'
 #   export LENDIX_FRONTEND_ORIGIN='https://tu-app.vercel.app'
 #   ./deploy-cloud-run.sh lendix-514503
 
@@ -22,7 +22,7 @@ SERVICE="${SERVICE:-lendix-be}"
 : "${FLYWAY_URL:?Falta FLYWAY_URL}"
 : "${FLYWAY_USER:?Falta FLYWAY_USER}"
 : "${FLYWAY_PASSWORD:?Falta FLYWAY_PASSWORD}"
-: "${LENDIX_ADMIN_PASSWORD:?Falta LENDIX_ADMIN_PASSWORD}"
+: "${LENDIX_ADMIN_USERS:?Falta LENDIX_ADMIN_USERS}"
 : "${LENDIX_FRONTEND_ORIGIN:?Falta LENDIX_FRONTEND_ORIGIN}"
 
 gcloud config set project "$PROJECT_ID"
@@ -40,6 +40,6 @@ gcloud run deploy "$SERVICE" \
   --cpu-boost \
   --concurrency 40 \
   --timeout 120 \
-  --set-env-vars="LENDIX_COOKIE_SECURE=true,LENDIX_ADMIN_USERNAME=admin,LENDIX_ADMIN_PASSWORD=${LENDIX_ADMIN_PASSWORD},LENDIX_FRONTEND_ORIGIN=${LENDIX_FRONTEND_ORIGIN},DB_URL=${DB_URL},DB_USERNAME=${DB_USERNAME},DB_PASSWORD=${DB_PASSWORD},FLYWAY_URL=${FLYWAY_URL},FLYWAY_USER=${FLYWAY_USER},FLYWAY_PASSWORD=${FLYWAY_PASSWORD}"
+  --set-env-vars="LENDIX_COOKIE_SECURE=true,LENDIX_ADMIN_USERS=${LENDIX_ADMIN_USERS},LENDIX_FRONTEND_ORIGIN=${LENDIX_FRONTEND_ORIGIN},DB_URL=${DB_URL},DB_USERNAME=${DB_USERNAME},DB_PASSWORD=${DB_PASSWORD},FLYWAY_URL=${FLYWAY_URL},FLYWAY_USER=${FLYWAY_USER},FLYWAY_PASSWORD=${FLYWAY_PASSWORD}"
 
 gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)'
