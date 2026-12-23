@@ -11,6 +11,7 @@ import { DomSanitizer, SafeResourceUrl } from "@angular/platform-browser";
 import Swal from "sweetalert2";
 import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
 import { finalize, switchMap } from "rxjs";
+import { GroupLoansComponent } from "./group-loans.component";
 
 const LENDIX_ALERT = Swal.mixin({
   background: "#fbfcfb",
@@ -29,7 +30,7 @@ const LENDIX_ALERT = Swal.mixin({
 @Component({
   selector: "app-root",
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, GroupLoansComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: ` <div *ngIf="authLoading()" class="app-loading-screen" role="status" aria-live="polite"><div class="loading-mark">L</div><strong>Comprobando sesión…</strong><span>Preparando tu panel</span></div><ng-container *ngIf="!loggedIn(); else shell"
       ><main class="login-page">
@@ -110,6 +111,10 @@ const LENDIX_ALERT = Swal.mixin({
               (click)="navigate('customers')"
               >♙ &nbsp;Clientes</a
             ><a
+              [class.active]="section() === 'group-loans'"
+              (click)="navigate('group-loans')"
+              >◉ &nbsp;Préstamos grupales</a
+            ><a
               [class.active]="section() === 'loans'"
               (click)="navigate('loans')"
               >◈ &nbsp;Préstamos</a
@@ -133,8 +138,6 @@ const LENDIX_ALERT = Swal.mixin({
               [class.active]="section() === 'bank-loan'"
               (click)="navigate('bank-loan'); loadBankLoan()"
               >▣ &nbsp;Préstamo bancario</a
-            ><a role="button" tabindex="0" (click)="navigate('settings')"
-              >⚙ &nbsp;Configuración</a
             >
           </nav>
           <div class="profile">
@@ -177,6 +180,7 @@ const LENDIX_ALERT = Swal.mixin({
             </div>
           </header>
           <div class="content" [ngSwitch]="section()">
+            <app-group-loans *ngSwitchCase="'group-loans'"></app-group-loans>
             <ng-container *ngSwitchCase="'dashboard'"
               ><div *ngIf="dashboardLoading()" class="dashboard-skeleton" role="status" aria-label="Cargando resumen"><div class="skeleton-heading"></div><div class="skeleton-stat-grid"><i *ngFor="let item of [1,2,3,4,5,6]"></i></div><div class="skeleton-columns"><i></i><i></i></div></div><div class="heading">
                 <div>
@@ -286,12 +290,12 @@ const LENDIX_ALERT = Swal.mixin({
               </div>
               <section class="panel">
                 <div *ngIf="showCustomer()" class="form-modal-backdrop" (click)="showCustomer.set(false); cancelCustomerEdit()">
-                  <section class="form-modal-card" (click)="$event.stopPropagation()">
+                  <section class="form-modal-card customer-form-modal" (click)="$event.stopPropagation()">
                     <div class="form-modal-head"><div><small>GESTIÓN</small><h2>{{ editingCustomer() ? 'Editar cliente' : 'Nuevo cliente' }}</h2><p>Registra los datos principales del cliente.</p></div><button type="button" class="modal-close" aria-label="Cerrar" (click)="showCustomer.set(false); cancelCustomerEdit()">×</button></div>
                     <form
                       [formGroup]="customerForm"
                       (ngSubmit)="createCustomer()"
-                      class="form-grid"
+                      class="form-grid customer-form"
                     >
                   <label
                     >Nombre completo<input
@@ -309,6 +313,46 @@ const LENDIX_ALERT = Swal.mixin({
                     >Correo<input
                       formControlName="email"
                       placeholder="opcional" /></label
+                  ><label
+                    >Distrito<select formControlName="district"><option value="">Selecciona distrito</option><option *ngFor="let district of caneteDistricts" [value]="district">{{ district }}</option></select></label
+                  ><label
+                    >Calle / avenida<input
+                      formControlName="street"
+                      placeholder="Ej. Santo Solano" /></label
+                  ><label
+                    >Mz. / lote<input
+                      formControlName="lot"
+                      placeholder="Opcional" /></label
+                  ><label
+                    >N.º de vivienda<input
+                      formControlName="houseNumber"
+                      placeholder="Ej. 350" /></label
+                  ><label
+                    >Referencia de ubicación<input
+                      formControlName="addressReference"
+                      placeholder="Ej. frente al parque" /></label
+                  ><label class="check-field"
+                    >Teléfono principal<input type="checkbox" formControlName="phoneIsYape" /> También es Yape</label
+                  ><label class="check-field"
+                    ><span>&nbsp;</span><input type="checkbox" formControlName="phoneIsPlin" /> También es Plin</label
+                  ><label
+                    >Otro celular (opcional)<input
+                      formControlName="alternatePhone"
+                      placeholder="9 dígitos" /></label
+                  ><label
+                    >Billetera del otro celular<select formControlName="alternateWallet"><option value="">Sin otro número</option><option value="YAPE">Yape</option><option value="PLIN">Plin</option><option value="BIM">BIM</option></select></label
+                  ><label
+                    >Banco (opcional)<select formControlName="bankName"><option value="">Sin cuenta bancaria</option><option *ngFor="let bank of banks" [value]="bank">{{ bank }}</option></select></label
+                  ><label
+                    >Tipo de cuenta<select formControlName="accountType"><option value="">Sin especificar</option><option value="AHORROS">Ahorros</option><option value="CORRIENTE">Corriente</option></select></label
+                  ><label
+                    >Número de cuenta<input
+                      formControlName="accountNumber"
+                      placeholder="Número de cuenta" /></label
+                  ><label
+                    >CCI<input
+                      formControlName="cci"
+                      placeholder="Código interbancario" /></label
                   ><button
                     class="primary is-loading"
                     [disabled]="customerForm.invalid || savingCustomer()"
@@ -932,6 +976,12 @@ const LENDIX_ALERT = Swal.mixin({
     >`,
 })
 export class AppComponent {
+  readonly caneteDistricts = [
+    "Asia", "Calango", "Cerro Azul", "Chilca", "Coayllo", "Imperial",
+    "Lunahuaná", "Mala", "Nuevo Imperial", "Pacarán", "Quilmaná",
+    "San Antonio", "San Luis", "San Vicente de Cañete", "Santa Cruz de Flores", "Zúñiga",
+  ];
+  readonly banks = ["BCP", "Interbank", "BBVA", "Banco Falabella", "Scotiabank", "BanBif", "Mibanco", "Caja Huancayo", "Caja Ica", "Caja Arequipa", "Otro"];
   private http = inject(HttpClient);
   private fb = inject(FormBuilder);
   private sanitizer = inject(DomSanitizer);
@@ -1000,8 +1050,23 @@ export class AppComponent {
   customerForm = this.fb.nonNullable.group({
     fullName: ["", [Validators.required, Validators.minLength(3)]],
     dni: ["", [Validators.required, Validators.pattern(/^\d{8}$/)]],
-    phone: ["", [Validators.required, Validators.pattern(/^\d{9}$/)]],
+    phone: ["", [Validators.required, Validators.pattern(/^9\d{8}$/)]],
     email: ["", [Validators.email]],
+    // Se genera automáticamente con distrito, calle, lote y número.
+    address: [""],
+    addressReference: ["", [Validators.required, Validators.minLength(3)]],
+    district: ["", [Validators.required]],
+    street: ["", [Validators.required, Validators.minLength(3)]],
+    lot: [""],
+    houseNumber: [""],
+    phoneIsYape: [false],
+    phoneIsPlin: [false],
+    alternatePhone: ["", [Validators.pattern(/^$|^9\d{8}$/)]],
+    alternateWallet: [""],
+    bankName: [""],
+    accountType: [""],
+    accountNumber: [""],
+    cci: [""],
   });
   loanForm = this.fb.nonNullable.group({
     customerId: ["", [Validators.required]],
@@ -1740,6 +1805,20 @@ export class AppComponent {
       dni: c.dni,
       phone: c.phone,
       email: c.email || "",
+      address: c.address || "",
+      addressReference: c.address_reference || "",
+      district: c.district || "",
+      street: c.street || "",
+      lot: c.lot || "",
+      houseNumber: c.house_number || "",
+      phoneIsYape: !!c.phone_is_yape,
+      phoneIsPlin: !!c.phone_is_plin,
+      alternatePhone: c.alternate_phone || "",
+      alternateWallet: c.alternate_wallet || "",
+      bankName: c.bank_name || "",
+      accountType: c.account_type || "",
+      accountNumber: c.account_number || "",
+      cci: c.cci || "",
     });
     this.showCustomer.set(true);
   }
@@ -1750,6 +1829,7 @@ export class AppComponent {
   }
   createCustomer() {
     if (this.savingCustomer()) return;
+    this.customerForm.controls.address.setValue(this.composeCustomerAddress());
     if (this.customerForm.invalid) {
       this.customerForm.markAllAsTouched();
       const errors: string[] = [];
@@ -1761,7 +1841,14 @@ export class AppComponent {
       if (c.dni.invalid)
         errors.push("• DNI: debe contener exactamente 8 dígitos");
       if (c.phone.invalid)
-        errors.push("• Teléfono: debe contener exactamente 9 dígitos");
+        errors.push("• Teléfono: debe contener 9 dígitos y comenzar con 9");
+      if (c.address.invalid)
+        errors.push("• Dirección: es obligatoria");
+      if (c.addressReference.invalid)
+        errors.push("• Referencia: indica una referencia de ubicación");
+      if (c.district.invalid) errors.push("• Distrito: selecciona uno de Cañete");
+      if (c.street.invalid) errors.push("• Calle: es obligatoria");
+      if (c.alternatePhone.invalid) errors.push("• Segundo celular: debe comenzar con 9 y tener 9 dígitos");
       if (c.email.invalid) errors.push("• Correo: tiene un formato inválido");
       LENDIX_ALERT.fire({
         title: "Revisa los datos",
@@ -1826,6 +1913,10 @@ export class AppComponent {
         });
       },
     });
+  }
+  private composeCustomerAddress() {
+    const c = this.customerForm.controls;
+    return [c.street.value, c.lot.value ? `Mz/Lote ${c.lot.value}` : "", c.houseNumber.value ? `N.º ${c.houseNumber.value}` : "", c.district.value].filter(Boolean).join(", ");
   }
   createLoan() {
     if (this.loanForm.invalid || this.savingLoan()) return;

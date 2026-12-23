@@ -22,23 +22,27 @@ public class ApiExceptionHandler {
                         error -> error.getField(),
                         error -> error.getDefaultMessage() == null ? "Valor inválido" : error.getDefaultMessage(),
                         (first, ignored) -> first));
+        exchange.getResponse().setStatusCode(HttpStatus.BAD_REQUEST);
         return Mono.just(body(400, "VALIDATION_ERROR", null, exchange, fields));
     }
 
     @ExceptionHandler(ResponseStatusException.class)
     public Mono<Map<String, Object>> status(ResponseStatusException exception, ServerWebExchange exchange) {
         int status = exception.getStatusCode().value();
+        exchange.getResponse().setStatusCode(exception.getStatusCode());
         return Mono.just(body(status, HttpStatus.valueOf(status).getReasonPhrase(), exception.getReason(), exchange, Map.of()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
     public Mono<Map<String, Object>> illegalArgument(IllegalArgumentException exception, ServerWebExchange exchange) {
+        exchange.getResponse().setStatusCode(HttpStatus.BAD_REQUEST);
         return Mono.just(body(400, "BAD_REQUEST", exception.getMessage(), exchange, Map.of()));
     }
 
     @ExceptionHandler(Exception.class)
     public Mono<Map<String, Object>> unexpected(Exception exception, ServerWebExchange exchange) {
         log.error("Unhandled API error requestId={}", exchange.getAttribute(RequestIdWebFilter.ATTRIBUTE), exception);
+        exchange.getResponse().setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR);
         return Mono.just(body(500, "INTERNAL_SERVER_ERROR", "Ocurrió un error interno. Usa el requestId para soporte.", exchange, Map.of()));
     }
 

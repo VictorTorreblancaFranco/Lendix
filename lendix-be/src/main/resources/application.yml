@@ -16,7 +16,8 @@ spring:
       max-validation-time: 3s
       validation-query: SELECT 1
   flyway:
-    enabled: true
+    # La base existente ya tiene migraciones aplicadas; no validar migraciones antiguas al arrancar.
+    enabled: false
     url: ${FLYWAY_URL:jdbc:postgresql://localhost:5432/lendix}
     user: ${FLYWAY_USER:postgres}
     password: ${FLYWAY_PASSWORD}

@@ -1,0 +1,128 @@
+import { CommonModule } from "@angular/common";
+import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/core";
+import { HttpClient } from "@angular/common/http";
+import { FormsModule } from "@angular/forms";
+import Swal from "sweetalert2";
+
+type MemberDraft = { customerId: string; full_name: string; dni: string; amount: number; weeklyDue: number; promoterCommission: number };
+
+@Component({
+  selector: "app-group-loans",
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <section class="module group-loans-module">
+      <div class="heading"><div><small>GESTIÓN COLECTIVA</small><h1>Préstamos grupales</h1><p>Garantía solidaria, cuotas semanales y contratos individuales.</p><div class="status-legend"><span><i class="legend-dot draft"></i><b>Borrador</b> creado, pendiente de desembolso</span><span><i class="legend-dot disbursed"></i><b>En cobranza</b> dinero entregado, cuotas activas</span><span><i class="legend-dot closed"></i><b>Cerrado</b> cuotas terminadas</span><span><i class="legend-dot cancelled"></i><b>Cancelado</b> grupo anulado</span></div></div><div class="heading-actions"><button class="primary" (click)="showCreate.set(!showCreate())">＋ Nuevo grupo</button></div></div>
+      <div *ngIf="showCreate()" class="panel group-create-panel">
+        <h2>Crear grupo</h2><p class="muted">Los integrantes y la promotora se seleccionan desde la base general de Clientes. Un cliente puede pertenecer a varios grupos. Todos deben tener dirección registrada.</p>
+        <div class="promoter-picker"><label>Seleccionar promotora desde Clientes<select [(ngModel)]="promoterCustomerId" (ngModelChange)="selectPromoter($event)"><option value="">Selecciona una cliente</option><option *ngFor="let c of customers()" [value]="c.id">{{c.full_name}} · {{c.phone}}</option></select></label><span *ngIf="draft.promoterName">Se guardará: <b>{{draft.promoterName}}</b> · {{draft.promoterPhone}}</span></div>
+        <div class="form-grid group-form"><label>Nombre del grupo<input [(ngModel)]="draft.name" placeholder="Ej. Grupo Los Olivos"></label><label>Persona que reunió al grupo<input [(ngModel)]="draft.promoterName" placeholder="Nombre de promotora/promotor"></label><label>Teléfono de promotora<input [(ngModel)]="draft.promoterPhone" placeholder="999999999"></label><label>Número de cuotas<input type="number" min="1" [(ngModel)]="draft.termCount"></label><label>Fecha de creación / desembolso<input type="date" [(ngModel)]="draft.startDate"><small>La primera cuota vencerá exactamente 7 días después.</small></label><label>Mora 1–3 días<input type="number" min="0" [(ngModel)]="draft.lateFee1To3"></label><label>Mora 4–5 días<input type="number" min="0" [(ngModel)]="draft.lateFee4To5"></label><label>Mora 6+ días<input type="number" min="0" [(ngModel)]="draft.lateFee6Plus"></label></div>
+        <div class="member-picker member-picker-multiple"><div class="member-picker-head"><label>Agregar integrantes desde Clientes<input [(ngModel)]="customerSearch" placeholder="Buscar por nombre, DNI o teléfono"></label><span>{{selectedCustomerIds.length}} seleccionados</span></div><div class="customer-selection-list"><label *ngFor="let c of filteredGroupCustomers()"><input type="checkbox" [checked]="isCustomerSelected(c.id)" (change)="toggleCustomer(c.id)"><span><b>{{c.full_name}}</b><small>DNI {{c.dni}} · {{c.phone}}</small></span></label><p *ngIf="!filteredGroupCustomers().length">No hay clientes que coincidan con la búsqueda.</p></div><button class="secondary" type="button" (click)="addSelectedMembers()" [disabled]="!selectedCustomerIds.length">＋ Agregar seleccionados</button></div>
+        <div class="table" *ngIf="draft.members.length"><div class="row head"><span>Integrante</span><span>Monto</span><span>Cuota semanal</span><span>Comisión promotora</span><span></span></div><div class="row" *ngFor="let m of draft.members; let i=index"><span><b>{{m.full_name}}</b><small>DNI {{m.dni}}</small></span><input type="number" min="1" [(ngModel)]="m.amount"><input type="number" min="1" [(ngModel)]="m.weeklyDue"><input type="number" min="0" [(ngModel)]="m.promoterCommission"><button class="icon-action" type="button" (click)="removeMember(i)">×</button></div></div>
+        <div *ngIf="formError()" class="form-validation-error" role="alert">{{ formError() }}</div><div class="form-actions"><button class="secondary" (click)="showCreate.set(false)">Cancelar</button><button class="primary" [disabled]="saving()" (click)="createGroup()">{{saving() ? 'Guardando…' : 'Crear grupo'}}</button></div>
+      </div>
+      <section class="panel"><div class="customer-toolbar"><div><h2>Grupos registrados</h2><span>{{groups().length}} grupos</span></div><button class="secondary" (click)="loadGroups()">↻ Actualizar</button></div><div class="table group-table"><div class="row head"><span>Grupo</span><span>Integrantes</span><span>Desembolso</span><span>Cobrado</span><span>Estado</span><span>Acciones</span></div><div class="row" *ngFor="let g of groups()"><span><b>{{g.name || 'Grupo sin nombre'}}</b><small>{{g.code || 'Sin código'}} · {{g.promoter_name || 'Sin promotora'}}</small></span><span>{{g.member_count || 0}}</span><span>{{money(g.total_disbursed)}}</span><span>{{money(g.total_collected)}}</span><span class="status">{{groupStatus(g.status)}}</span><span class="customer-actions group-actions"><button class="icon-action view" title="Ver detalle" aria-label="Ver detalle" (click)="openGroup(g.id)">⌕</button><button class="icon-action pdf" title="Descargar contratos PDF" aria-label="Descargar contratos PDF" (click)="downloadContracts(g.id)">▣</button><button class="icon-action delete" title="Eliminar grupo" aria-label="Eliminar grupo" (click)="deleteGroup(g.id)">×</button></span></div><p *ngIf="!groups().length">Aún no hay préstamos grupales.</p></div></section>
+      <div *ngIf="selected()" class="form-modal-backdrop" (click)="selected.set(null)"><section class="form-modal-card group-detail" (click)="$event.stopPropagation()"><div class="form-modal-head"><div><small>DETALLE DEL GRUPO</small><h2>{{selected().group.name}}</h2><p>{{selected().group.code}} · {{groupStatus(selected().group.status)}} · {{selected().group.term_count}} cuotas semanales</p></div><button class="modal-close" (click)="selected.set(null)">×</button></div><div class="group-member-card" *ngFor="let item of selected().members"><div class="group-member-head" (click)="activeMemberId = item.member.id"><div><b>{{item.member.full_name}}</b><small>DNI {{item.member.dni}} · {{item.member.phone}}</small><small>Yape: {{item.member.yape_phone || '—'}} · Plin: {{item.member.plin_phone || '—'}} · {{item.member.bank_name || 'Sin banco'}}</small></div><strong>{{money(item.member.amount)}}</strong></div><div class="document-checks" *ngIf="activeMemberId === item.member.id"><label><input type="checkbox" [checked]="item.member.dni_copy_received" (change)="toggleDocument(item.member, 'dni', $event)"> Copia DNI</label><label><input type="checkbox" [checked]="item.member.utility_copy_received" (change)="toggleDocument(item.member, 'utility', $event)"> Recibo agua/luz</label><label><input type="checkbox" [checked]="item.member.contract_signed" (change)="toggleDocument(item.member, 'signed', $event)"> Contrato firmado</label></div><div class="member-disbursement" *ngIf="activeMemberId === item.member.id"><span><b>{{item.member.disbursed ? 'Desembolsado' : 'Pendiente de desembolso'}}</b><small *ngIf="item.member.disbursed">{{item.member.disbursement_method}} · {{item.member.disbursement_reference || 'Sin referencia'}}</small></span><button class="action-button view" *ngIf="!item.member.disbursed" (click)="disburseMember(selected().group.id, item.member)">Marcar desembolso</button></div><div class="table compact" *ngIf="activeMemberId === item.member.id"><div class="row head"><span>#</span><span>Vencimiento</span><span>Cuota</span><span>Estado</span><span>Acción</span></div><div class="row" *ngFor="let installment of item.installments"><span>{{installment.installment_number}}</span><span>{{installment.due_date}}</span><span>{{money(installment.amount_due + installment.late_fee)}}</span><span class="status" [class.late-status]="installment.status === 'OVERDUE'">{{installment.status === 'PAID' ? 'Pagada' : installment.status === 'OVERDUE' ? 'Vencida' : 'Pendiente'}}</span><button class="secondary" *ngIf="installment.status !== 'PAID'" (click)="pay(selected().group.id,item.member.id,installment.id)">Registrar pago{{installment.status === 'OVERDUE' ? ' + mora' : ''}}</button><span *ngIf="installment.status === 'PAID'">{{installment.payment_method}}</span></div></div></div><div class="form-actions"><button class="secondary" (click)="payAll(selected().group.id)">Marcar todas pagadas</button><button class="secondary" (click)="downloadContracts(selected().group.id)">Descargar contratos</button><button class="primary" [disabled]="!readyForDisbursement()" (click)="disburse(selected().group.id)">Desembolsar grupo completo</button></div></section></div>
+    </section>
+  `,
+})
+export class GroupLoansComponent {
+  private http = inject(HttpClient);
+  groups = signal<any[]>([]); customers = signal<any[]>([]); selected = signal<any>(null); showCreate = signal(false); saving = signal(false); formError = signal(""); customerSearch = ""; promoterCustomerId = ""; selectedCustomerIds: string[] = [];
+  private groupsRequest = 0;
+  paymentMethod = "CASH";
+  activeMemberId: string | null = null;
+  draft: any = { name: "", promoterName: "", promoterPhone: "", termCount: 14, startDate: new Date().toISOString().slice(0, 10), lateFee1To3: 5, lateFee4To5: 10, lateFee6Plus: 15, members: [] as MemberDraft[] };
+  constructor() { this.loadGroups(); this.http.get<any[]>("/api/v1/customers?includeInactive=false").subscribe({ next: c => this.customers.set(c) }); }
+  loadGroups() {
+    const requestId = ++this.groupsRequest;
+    this.http.get<any[]>(`/api/v1/group-loans?refresh=${Date.now()}`, { headers: { "Cache-Control": "no-cache" } }).subscribe({
+      next: data => { if (requestId === this.groupsRequest) this.groups.set(data); },
+      error: () => Swal.fire({ title: "No se pudieron cargar los grupos", text: "Intenta actualizar nuevamente.", icon: "error", background: "#fbfcfb", color: "#123442", confirmButtonColor: "#327986" }),
+    });
+  }
+  selectPromoter(id: string) { const customer = this.customers().find(c => String(c.id) === String(id)); if (!customer) { this.draft.promoterName = ""; this.draft.promoterPhone = ""; return; } this.draft.promoterName = customer.full_name; this.draft.promoterPhone = customer.phone || ""; }
+  filteredGroupCustomers() { const q = this.customerSearch.trim().toLowerCase(); return this.customers().filter(c => !this.draft.members.some((m: MemberDraft) => m.customerId === c.id) && (!q || `${c.full_name} ${c.dni} ${c.phone}`.toLowerCase().includes(q))); }
+  isCustomerSelected(id: string) { return this.selectedCustomerIds.includes(String(id)); }
+  toggleCustomer(id: string) { const value = String(id); this.selectedCustomerIds = this.isCustomerSelected(value) ? this.selectedCustomerIds.filter(x => x !== value) : [...this.selectedCustomerIds, value]; }
+  addSelectedMembers() { const additions = this.customers().filter(c => this.selectedCustomerIds.includes(String(c.id)) && !this.draft.members.some((m: MemberDraft) => m.customerId === c.id)).map(c => ({ customerId: c.id, full_name: c.full_name, dni: c.dni, amount: 800, weeklyDue: 92, promoterCommission: 4 })); this.draft.members = [...this.draft.members, ...additions]; this.selectedCustomerIds = []; this.customerSearch = ""; }
+  removeMember(index: number) { this.draft.members = this.draft.members.filter((_: MemberDraft, i: number) => i !== index); }
+  createGroup() {
+    const errors = this.validateDraft();
+    if (errors.length) {
+      this.formError.set(errors.join(" "));
+      Swal.fire({ title: "Revisa los datos del grupo", html: errors.map(error => `• ${error}`).join("<br>"), icon: "warning", background: "#fbfcfb", color: "#123442", confirmButtonColor: "#327986" });
+      return;
+    }
+    this.formError.set("");
+    this.saving.set(true);
+    const payload = { ...this.draft, members: this.draft.members.map((m: MemberDraft) => ({ customerId: m.customerId, amount: Number(m.amount), weeklyDue: Number(m.weeklyDue), promoterCommission: Number(m.promoterCommission) })) };
+    this.http.post("/api/v1/group-loans", payload).subscribe({
+      next: (created: any) => {
+        this.saving.set(false);
+        if (!created?.id) {
+          const message = created?.message || 'El servidor no devolvió el identificador del grupo. No se mostró un registro falso.';
+          this.formError.set(message);
+          Swal.fire({ title: 'El grupo no se confirmó', text: message, icon: 'error', background: '#fbfcfb', color: '#123442', confirmButtonColor: '#327986' });
+          return;
+        }
+        this.showCreate.set(false);
+        this.resetDraft();
+        this.loadGroups();
+        Swal.fire({ icon: 'success', title: 'Grupo creado', text: `${created.code || 'El grupo'} ya aparece en la lista.`, timer: 1800, showConfirmButton: false });
+      },
+      error: (error) => { this.saving.set(false); const message = error?.error?.message || "Revisa los integrantes, sus direcciones y los importes."; this.formError.set(message); Swal.fire({ title: "No se pudo guardar el grupo", text: message, icon: "error", background: "#fbfcfb", color: "#123442", confirmButtonColor: "#327986" }); },
+    });
+  }
+  private validateDraft(): string[] {
+    const errors: string[] = [];
+    if (!this.draft.name?.trim()) errors.push("Escribe el nombre del grupo.");
+    if (!this.draft.promoterName?.trim()) errors.push("Selecciona la promotora o escribe su nombre.");
+    if (!/^9\d{8}$/.test(String(this.draft.promoterPhone || ""))) errors.push("El celular de la promotora debe tener 9 dígitos y comenzar con 9.");
+    if (!Number.isInteger(Number(this.draft.termCount)) || Number(this.draft.termCount) < 1 || Number(this.draft.termCount) > 365) errors.push("El número de cuotas debe estar entre 1 y 365.");
+    if (!this.draft.startDate) errors.push("Selecciona la fecha de creación o desembolso.");
+    if (Number(this.draft.lateFee1To3) < 0 || Number(this.draft.lateFee4To5) < 0 || Number(this.draft.lateFee6Plus) < 0) errors.push("Las moras no pueden ser negativas.");
+    if (this.draft.members.length < 2) errors.push("Agrega al menos 2 integrantes.");
+    const ids = new Set<string>();
+    this.draft.members.forEach((member: MemberDraft, index: number) => {
+      if (!member.customerId || ids.has(String(member.customerId))) errors.push(`El integrante ${index + 1} está repetido o no es válido.`);
+      ids.add(String(member.customerId));
+      if (!Number.isFinite(Number(member.amount)) || Number(member.amount) <= 0) errors.push(`El monto del integrante ${index + 1} debe ser mayor que cero.`);
+      if (!Number.isFinite(Number(member.weeklyDue)) || Number(member.weeklyDue) <= 0) errors.push(`La cuota semanal del integrante ${index + 1} debe ser mayor que cero.`);
+      if (!Number.isFinite(Number(member.promoterCommission)) || Number(member.promoterCommission) < 0) errors.push(`La comisión del integrante ${index + 1} no puede ser negativa.`);
+    });
+    return errors;
+  }
+  resetDraft() { this.draft = { ...this.draft, name: "", promoterName: "", promoterPhone: "", members: [] }; this.promoterCustomerId = ""; this.selectedCustomerIds = []; this.customerSearch = ""; }
+  openGroup(id: string) { this.http.get<any>(`/api/v1/group-loans/${id}`).subscribe({ next: detail => { this.selected.set(detail); this.activeMemberId = detail.members?.[0]?.member?.id || null; } }); }
+  toggleDocument(member: any, field: string, event: Event) { const checked = (event.target as HTMLInputElement).checked; const payload = { dniCopyReceived: field === 'dni' ? checked : !!member.dni_copy_received, utilityCopyReceived: field === 'utility' ? checked : !!member.utility_copy_received, contractSigned: field === 'signed' ? checked : !!member.contract_signed }; this.http.patch(`/api/v1/group-loans/${this.selected().group.id}/members/${member.id}/documents`, payload).subscribe({ next: updated => Object.assign(member, updated) }); }
+  readyForDisbursement() { const members = this.selected()?.members || []; return members.length > 1 && members.every((x: any) => x.member.dni_copy_received && x.member.utility_copy_received && x.member.contract_signed); }
+  async disburse(id: string) {
+    const result = await Swal.fire({
+      title: "Destino del desembolso",
+      text: "Registra dónde se entregará el dinero del grupo.",
+      background: "#fbfcfb", color: "#123442", confirmButtonColor: "#327986", cancelButtonColor: "#7a8790",
+      showCancelButton: true, confirmButtonText: "Confirmar desembolso", cancelButtonText: "Cancelar",
+      html: '<select id="disbursement-method" class="swal2-select"><option value="CASH">Efectivo</option><option value="YAPE">Yape</option><option value="PLIN">Plin</option><option value="BIM">BIM</option><option value="INTERBANK">Cuenta Interbank</option><option value="BCP">Cuenta BCP</option><option value="BBVA">Cuenta BBVA</option><option value="BANCO_FALABELLA">Cuenta Banco Falabella</option><option value="SCOTIABANK">Cuenta Scotiabank</option><option value="BANBIF">Cuenta BanBif</option><option value="MIBANCO">Cuenta Mibanco</option><option value="CAJA_HUANCAYO">Cuenta Caja Huancayo</option><option value="CAJA_ICA">Cuenta Caja Ica</option><option value="CAJA_AREQUIPA">Cuenta Caja Arequipa</option></select><input id="disbursement-reference" class="swal2-input" placeholder="Celular, número de cuenta o CCI (opcional para efectivo)">',
+      preConfirm: () => ({ method: (document.getElementById("disbursement-method") as HTMLSelectElement).value, reference: (document.getElementById("disbursement-reference") as HTMLInputElement).value.trim() }),
+    });
+    if (!result.isConfirmed) return;
+    this.http.post(`/api/v1/group-loans/${id}/disburse`, result.value).subscribe({ next: () => { this.openGroup(id); this.loadGroups(); } });
+  }
+  async choosePaymentMethod(title: string) {
+    const result = await Swal.fire({ title, input: 'select', inputOptions: { CASH: 'Efectivo', YAPE: 'Yape', PLIN: 'Plin', TRANSFER: 'Transferencia bancaria' }, inputValue: this.paymentMethod, showCancelButton: true, confirmButtonText: 'Registrar pago', cancelButtonText: 'Cancelar', confirmButtonColor: '#327986' });
+    return result.isConfirmed ? String(result.value) : null;
+  }
+  async pay(groupId: string, memberId: string, installmentId: string) { const method = await this.choosePaymentMethod('¿Cómo recibiste este pago?'); if (!method) return; this.http.post(`/api/v1/group-loans/${groupId}/members/${memberId}/installments/${installmentId}/pay`, { paymentMethod: method, paidAt: new Date().toISOString().slice(0, 10) }).subscribe({ next: () => this.openGroup(groupId), error: error => Swal.fire('No se pudo registrar', error?.error?.message || 'Intenta nuevamente.', 'error') }); }
+  async payAll(groupId: string) { const method = await this.choosePaymentMethod('¿Cómo recibiste los pagos del grupo?'); if (!method) return; const confirm = await Swal.fire({ title: 'Marcar todas las cuotas', text: 'Se pagarán todas las cuotas pendientes y se calculará la mora de cada una.', icon: 'warning', showCancelButton: true, confirmButtonText: 'Sí, marcar todas', cancelButtonText: 'Cancelar', confirmButtonColor: '#327986' }); if (!confirm.isConfirmed) return; this.http.post<any>(`/api/v1/group-loans/${groupId}/pay-all`, { paymentMethod: method, paidAt: new Date().toISOString().slice(0, 10) }).subscribe({ next: (result: any) => { this.openGroup(groupId); Swal.fire('Pagos registrados', `${result.paidInstallments} cuotas marcadas como pagadas.`, 'success'); }, error: error => Swal.fire('No se pudo registrar', error?.error?.message || 'Intenta nuevamente.', 'error') }); }
+  async disburseMember(groupId: string, member: any) {
+    const result = await Swal.fire({ title: `Desembolso de ${member.full_name}`, html: '<select id="member-disbursement-method" class="swal2-select"><option value="CASH">Efectivo</option><option value="YAPE">Yape</option><option value="PLIN">Plin</option><option value="BIM">BIM</option><option value="INTERBANK">Cuenta Interbank</option><option value="BCP">Cuenta BCP</option><option value="BBVA">Cuenta BBVA</option><option value="BANCO_FALABELLA">Cuenta Banco Falabella</option></select><input id="member-disbursement-reference" class="swal2-input" placeholder="Celular, cuenta, CCI o número de operación">', showCancelButton: true, confirmButtonText: 'Guardar desembolso', cancelButtonText: 'Cancelar', confirmButtonColor: '#327986', preConfirm: () => ({ method: (document.getElementById('member-disbursement-method') as HTMLSelectElement).value, reference: (document.getElementById('member-disbursement-reference') as HTMLInputElement).value.trim() }) });
+    if (!result.isConfirmed) return;
+    this.http.patch(`/api/v1/group-loans/${groupId}/members/${member.id}/disbursement`, result.value).subscribe({ next: () => this.openGroup(groupId), error: (error) => Swal.fire('No se pudo marcar', error?.error?.message || 'Revisa el destino y la referencia.', 'error') });
+  }
+  downloadContracts(id: string) { window.open(`/api/v1/group-loans/${id}/contracts`, '_blank'); }
+  deleteGroup(id: string) { if (!window.confirm('Eliminar solo este grupo y sus cuotas grupales de prueba?')) return; this.http.delete(`/api/v1/group-loans/${id}`).subscribe({ next: () => { this.selected.set(null); this.loadGroups(); } }); }
+  groupStatus(value: any) { const status = String(value || '').toUpperCase(); return status === 'DRAFT' || status === '400' ? 'Borrador' : status === 'DISBURSED' ? 'En cobranza' : status === 'CLOSED' ? 'Cerrado' : status === 'CANCELLED' ? 'Cancelado' : 'Borrador'; }
+  money(value: any) { return `S/ ${Number(value || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
+}

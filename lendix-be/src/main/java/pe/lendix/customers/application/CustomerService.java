@@ -40,7 +40,11 @@ public class CustomerService {
                 .replaceAll("\\s+", " ")
                 .trim();
         return new CustomerRequest(name, request.dni().trim(), request.phone().trim(),
-                request.email() == null ? null : request.email().trim(), request.address(), request.notes());
+                request.email() == null ? null : request.email().trim(), request.address().trim(), request.addressReference().trim(),
+                request.district(), request.street(), request.lot(), request.houseNumber(), request.phoneIsYape(), request.phoneIsPlin(),
+                request.alternatePhone(), request.alternateWallet(), request.notes(),
+                request.yapePhone(), request.plinPhone(), request.bankName(), request.accountType(),
+                request.accountNumber(), request.cci());
     }
 
     public Mono<Void> deactivate(UUID id) {
