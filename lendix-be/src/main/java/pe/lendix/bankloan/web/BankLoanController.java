@@ -55,6 +55,11 @@ public class BankLoanController {
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "El préstamo no puede superar 360 cuotas"));
         }
+        int paidInstallments = request.paidInstallments() == null ? 0 : request.paidInstallments();
+        if (paidInstallments < 0 || paidInstallments > request.installmentCount()) {
+            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "El avance debe estar entre 0 y el total de cuotas"));
+        }
         LocalDate start = request.startDate() == null ? LocalDate.now() : request.startDate();
         BigDecimal base = request.installmentAmount() == null
                 ? request.principal().divide(BigDecimal.valueOf(request.installmentCount()), 2, java.math.RoundingMode.DOWN)
@@ -76,7 +81,15 @@ public class BankLoanController {
                                 .bind("due", start.plusMonths(number))
                                 .bind("amount", number == request.installmentCount() ? base.add(remainder) : base)
                                 .fetch().rowsUpdated())
-                        .then(Mono.just(loan))));
+                        .then(paidInstallments == 0 ? Mono.just(loan) :
+                                db.sql("UPDATE bank_loan_installments SET status='PAID',paid_at=:paidAt WHERE bank_loan_id=:loan AND installment_number<=:paid")
+                                        .bind("paidAt", LocalDate.now()).bind("loan", loan.get("id")).bind("paid", paidInstallments)
+                                        .fetch().rowsUpdated()
+                                        .then(db.sql("INSERT INTO cash_movements(movement_type,amount,source,reference_id,notes) SELECT 'OUTFLOW',COALESCE(SUM(amount_due),0),'BANK_LOAN_INITIAL_PROGRESS',:reference,:notes FROM bank_loan_installments WHERE bank_loan_id=:loan AND status='PAID'")
+                                                .bind("reference", loan.get("id")).bind("loan", loan.get("id"))
+                                                .bind("notes", "Avance inicial registrado al crear la obligación")
+                                                .fetch().rowsUpdated())
+                                        .thenReturn(loan))));
     }
 
     @PostMapping("/{loanId}/installments/{installmentId}/pay")
@@ -114,6 +127,7 @@ public class BankLoanController {
 
     public record CreateBankLoanRequest(@NotBlank String lenderName, @NotNull @Positive BigDecimal principal,
                                         @NotNull @Positive Integer installmentCount, @Positive BigDecimal installmentAmount,
+                                        Integer paidInstallments,
                                         LocalDate startDate) {}
     public record PayInstallmentRequest(LocalDate paidAt) {}
 }
