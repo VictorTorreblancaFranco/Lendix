@@ -35,8 +35,10 @@ public class BankLoanController {
 
     @GetMapping
     public Flux<Map<String, Object>> findAll() {
-        return db.sql("SELECT id,lender_name,principal,installment_count,status,start_date,created_at,updated_at "
-                + "FROM bank_loans ORDER BY created_at DESC").fetch().all();
+        return db.sql("SELECT l.id,l.lender_name,l.principal,l.installment_count,l.status,l.start_date,l.created_at,l.updated_at, "
+                + "COALESCE((SELECT i.amount_due FROM bank_loan_installments i WHERE i.bank_loan_id=l.id ORDER BY i.installment_number LIMIT 1),0) AS installment_amount, "
+                + "(SELECT COUNT(*) FROM bank_loan_installments i WHERE i.bank_loan_id=l.id AND i.status='PAID') AS paid_count "
+                + "FROM bank_loans l ORDER BY l.created_at DESC").fetch().all();
     }
 
     @GetMapping("/{id}/installments")
@@ -54,9 +56,12 @@ public class BankLoanController {
                     "El préstamo no puede superar 360 cuotas"));
         }
         LocalDate start = request.startDate() == null ? LocalDate.now() : request.startDate();
-        BigDecimal base = request.principal().divide(BigDecimal.valueOf(request.installmentCount()), 2,
-                java.math.RoundingMode.DOWN);
-        BigDecimal remainder = request.principal().subtract(base.multiply(BigDecimal.valueOf(request.installmentCount())));
+        BigDecimal base = request.installmentAmount() == null
+                ? request.principal().divide(BigDecimal.valueOf(request.installmentCount()), 2, java.math.RoundingMode.DOWN)
+                : request.installmentAmount();
+        BigDecimal remainder = request.installmentAmount() == null
+                ? request.principal().subtract(base.multiply(BigDecimal.valueOf(request.installmentCount())))
+                : BigDecimal.ZERO;
         return tx.transactional(db.sql("INSERT INTO bank_loans(lender_name,principal,installment_count,start_date) "
                 + "VALUES(:name,:principal,:count,:start) RETURNING *")
                 .bind("name", request.lenderName().trim())
@@ -108,6 +113,7 @@ public class BankLoanController {
     }
 
     public record CreateBankLoanRequest(@NotBlank String lenderName, @NotNull @Positive BigDecimal principal,
-                                        @NotNull @Positive Integer installmentCount, LocalDate startDate) {}
+                                        @NotNull @Positive Integer installmentCount, @Positive BigDecimal installmentAmount,
+                                        LocalDate startDate) {}
     public record PayInstallmentRequest(LocalDate paidAt) {}
 }

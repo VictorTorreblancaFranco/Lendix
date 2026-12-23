@@ -274,21 +274,25 @@ public class LendixApiController {
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecciona un tipo de capital válido"));
         if (request.amount() == null || request.amount().signum() <= 0 || request.amount().scale() > 2)
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "El aporte debe ser un monto positivo"));
-        return db.sql("INSERT INTO capital_contributions(contributor,amount,contribution_date,notes) VALUES(:contributor,:amount,:date,:notes) RETURNING id,contributor,amount,contribution_date,returned_amount,(amount-returned_amount) AS pending_amount,notes")
+        return tx.transactional(db.sql("INSERT INTO capital_contributions(contributor,amount,contribution_date,notes) VALUES(:contributor,:amount,:date,:notes) RETURNING id,contributor,amount,contribution_date,returned_amount,(amount-returned_amount) AS pending_amount,notes")
                 .bind("contributor", request.contributor().equalsIgnoreCase("HERMANO") ? "MARCOS" : request.contributor().toUpperCase())
                 .bind("amount", request.amount())
                 .bind("date", request.contributionDate() == null ? LocalDate.now() : request.contributionDate())
                 .bind("notes", request.notes() == null ? "" : request.notes().trim())
-                .fetch().one();
+                .fetch().one()
+                .flatMap(saved -> db.sql("UPDATE capital_settings SET total_capital=total_capital+:amount,updated_at=now() WHERE id=TRUE")
+                        .bind("amount", request.amount()).fetch().rowsUpdated().thenReturn(saved)));
     }
 
     @PostMapping("/capital-contributions/{id}/return")
     public Mono<Map<String,Object>> registerCapitalReturn(@PathVariable UUID id, @Valid @RequestBody CapitalReturnRequest request) {
         if (request.amount() == null || request.amount().signum() <= 0 || request.amount().scale() > 2)
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "La devolución debe ser un monto positivo"));
-        return db.sql("UPDATE capital_contributions SET returned_amount=returned_amount+:amount,updated_at=now() WHERE id=:id AND returned_amount+:amount<=amount RETURNING id,contributor,amount,contribution_date,returned_amount,(amount-returned_amount) AS pending_amount,notes")
+        return tx.transactional(db.sql("UPDATE capital_contributions SET returned_amount=returned_amount+:amount,updated_at=now() WHERE id=:id AND returned_amount+:amount<=amount RETURNING id,contributor,amount,contribution_date,returned_amount,(amount-returned_amount) AS pending_amount,notes")
                 .bind("id", id).bind("amount", request.amount()).fetch().one()
-                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "La devolución supera el saldo pendiente o el aporte no existe")));
+                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "La devolución supera el saldo pendiente o el aporte no existe")))
+                .flatMap(saved -> db.sql("UPDATE capital_settings SET total_capital=GREATEST(0,total_capital-:amount),updated_at=now() WHERE id=TRUE")
+                        .bind("amount", request.amount()).fetch().rowsUpdated().thenReturn(saved)));
     }
 
     @GetMapping(value="/loans/{id}/receipt", produces=MediaType.APPLICATION_PDF_VALUE)

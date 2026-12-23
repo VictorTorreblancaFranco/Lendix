@@ -804,17 +804,19 @@ const LENDIX_ALERT = Swal.mixin({
             </section>
             <section *ngSwitchCase="'bank-loan'" class="module bank-loan-module">
               <div class="heading">
-                <div><small>OBLIGACIÓN BANCARIA</small><h1>Préstamo bancario</h1><p>Controla las 24 cuotas de S/ 685.50 y descuenta de banca solo lo que marques como pagado.</p></div>
-                <button class="secondary report-button" type="button" (click)="loadBankLoan()">Actualizar</button>
+                <div><small>OBLIGACIONES FINANCIERAS</small><h1>Préstamos bancarios</h1><p>Registra todas tus deudas, selecciona una y controla sus cuotas sin mezclar obligaciones.</p></div>
+                <div class="heading-actions"><button class="primary" type="button" (click)="showBankLoan.set(true)">＋ Añadir préstamo</button><button class="secondary report-button" type="button" (click)="loadBankLoan()">Actualizar</button></div>
               </div>
+              <div *ngIf="showBankLoan()" class="form-modal-backdrop" (click)="showBankLoan.set(false)"><section class="form-modal-card" (click)="$event.stopPropagation()"><div class="form-modal-head"><div><small>NUEVA OBLIGACIÓN</small><h2>Registrar préstamo bancario</h2><p>Ejemplo: S/ 13,000 en 24 cuotas de S/ 952.</p></div><button type="button" class="modal-close" (click)="showBankLoan.set(false)">×</button></div><form [formGroup]="bankLoanForm" (ngSubmit)="createBankLoan()" class="form-grid"><label>Entidad o referencia<input formControlName="lenderName" placeholder="Banco, financiera o préstamo personal"></label><label>Monto recibido<input type="number" min="1" step="0.01" formControlName="principal"></label><label>Número de cuotas<input type="number" min="1" max="360" formControlName="installmentCount"></label><label>Cuota fija<input type="number" min="0.01" step="0.01" formControlName="installmentAmount" placeholder="Ej. 952"></label><label>Primera fecha<input type="date" formControlName="startDate"></label><button class="primary" [disabled]="bankLoanForm.invalid || savingBankLoan()">{{ savingBankLoan() ? 'Guardando...' : 'Crear obligación' }}</button></form></section></div>
+              <section class="panel bank-loan-list-panel"><h2>Obligaciones registradas</h2><p>{{ bankLoans().length }} préstamos registrados · selecciona uno para ver sus cuotas.</p><div class="table bank-loans-list"><div class="row head"><span>Entidad</span><span>Original</span><span>Cuota</span><span>Progreso</span><span>Estado</span></div><div class="row bank-loan-select-row" *ngFor="let loan of bankLoans()" [class.selected]="bankLoan()?.id === loan.id" (click)="selectBankLoan(loan)"><span><b>{{ loan.lender_name }}</b><small>{{ loan.start_date }}</small></span><span>{{ money(loan.principal) }}</span><span>{{ money(loan.installment_amount) }}</span><span>{{ loan.paid_count || 0 }}/{{ loan.installment_count }}</span><span class="status">{{ loan.status === 'PAID' ? 'PAGADO' : 'ACTIVO' }}</span></div><p *ngIf="!bankLoans().length">Aún no hay obligaciones registradas.</p></div></section>
               <section class="panel bank-loan-summary" *ngIf="bankLoan() as loan">
                 <div><span>Monto original</span><strong>{{ money(loan.principal) }}</strong></div>
                 <div><span>Pagado</span><strong>{{ money(bankLoanPaid()) }}</strong></div>
                 <div><span>Saldo pendiente</span><strong>{{ money(bankLoanPending()) }}</strong></div>
                 <div><span>Cuotas</span><strong>{{ bankLoanInstallments().length }} · {{ bankLoanPaidCount() }} pagadas</strong></div>
               </section>
-              <section class="panel">
-                <div class="bank-loan-heading"><div><h2>Cronograma de pagos</h2><p>Cuota fija de S/ 685.50 · total programado S/ 16,452.00.</p></div></div>
+              <section class="panel" *ngIf="bankLoan() as loan">
+                <div class="bank-loan-heading"><div><h2>Cronograma de {{ loan.lender_name }}</h2><p>Cuota fija de {{ money(loan.installment_amount) }} · total programado {{ money(bankLoanTotal()) }}.</p></div></div>
                 <div class="table bank-loan-table">
                   <div class="row head"><span>#</span><span>Vencimiento</span><span>Importe</span><span>Estado</span><span>Acción</span></div>
                   <div class="row" *ngFor="let i of bankLoanInstallments()"><span>{{ i.installment_number }}</span><span>{{ i.due_date }}</span><span>{{ money(i.amount_due) }}</span><span class="status" [class.paid-status]="i.status === 'PAID'">{{ i.status === 'PAID' ? 'PAGADA' : 'PENDIENTE' }}</span><span><button *ngIf="i.status !== 'PAID'" type="button" class="status pay-action" (click)="payBankLoanInstallment(i)">Marcar pagada</button><small *ngIf="i.status === 'PAID'">{{ i.paid_at }}</small></span></div>
@@ -1003,6 +1005,7 @@ export class AppComponent {
   available = signal("S/ 0.00");
   bankBalance = signal("S/ 0.00");
   bankLoan = signal<any>(null);
+  bankLoans = signal<any[]>([]);
   bankLoanInstallments = signal<any[]>([]);
   bankLoanPaid = signal(0);
   bankLoanPending = signal(0);
@@ -1033,10 +1036,12 @@ export class AppComponent {
   showLoan = signal(false);
   showOwnerLoan = signal(false);
   showCapital = signal(false);
+  showBankLoan = signal(false);
   savingCustomer = signal(false);
   savingLoan = signal(false);
   savingOwnerLoan = signal(false);
   savingCapital = signal(false);
+  savingBankLoan = signal(false);
   loanError = signal("");
   selectedLoan = signal<any>(null);
   installments = signal<any[]>([]);
@@ -1101,6 +1106,13 @@ export class AppComponent {
       [Validators.required],
     ],
     notes: [""],
+  });
+  bankLoanForm = this.fb.nonNullable.group({
+    lenderName: ["", [Validators.required, Validators.minLength(2)]],
+    principal: [null as any, [Validators.required, Validators.min(1)]],
+    installmentCount: [24, [Validators.required, Validators.min(1), Validators.max(360)]],
+    installmentAmount: [null as any, [Validators.required, Validators.min(0.01)]],
+    startDate: [new Date().toISOString().slice(0, 10), [Validators.required]],
   });
   constructor() {
     window.addEventListener("lendix:session-expired", () => {
@@ -1295,13 +1307,14 @@ export class AppComponent {
   loadBankLoan() {
     this.http.get<any[]>("/api/v1/bank-loans").subscribe({
       next: (loans) => {
-        const loan = loans?.[0] || null;
-        this.bankLoan.set(loan);
-        if (!loan) {
+        this.bankLoans.set(loans || []);
+        const current = loans?.find((item) => item.id === this.bankLoan()?.id) || loans?.[0] || null;
+        this.bankLoan.set(current);
+        if (!current) {
           this.bankLoanInstallments.set([]);
           return;
         }
-        this.http.get<any[]>(`/api/v1/bank-loans/${loan.id}/installments`).subscribe({
+        this.http.get<any[]>(`/api/v1/bank-loans/${current.id}/installments`).subscribe({
           next: (rows) => {
             this.bankLoanInstallments.set(rows);
             this.bankLoanPaid.set(rows.filter((x) => x.status === "PAID").reduce((sum, x) => sum + Number(x.amount_due || 0), 0));
@@ -1313,6 +1326,37 @@ export class AppComponent {
       error: () => {
         this.bankLoan.set(null);
         this.bankLoanInstallments.set([]);
+      },
+    });
+  }
+  selectBankLoan(loan: any) {
+    this.bankLoan.set(loan);
+    this.http.get<any[]>(`/api/v1/bank-loans/${loan.id}/installments`).subscribe({
+      next: (rows) => {
+        this.bankLoanInstallments.set(rows);
+        this.bankLoanPaid.set(rows.filter((x) => x.status === "PAID").reduce((sum, x) => sum + Number(x.amount_due || 0), 0));
+        this.bankLoanPending.set(rows.filter((x) => x.status !== "PAID").reduce((sum, x) => sum + Number(x.amount_due || 0), 0));
+      },
+      error: () => this.bankLoanInstallments.set([]),
+    });
+  }
+  bankLoanTotal() {
+    return this.bankLoanInstallments().reduce((sum, item) => sum + Number(item.amount_due || 0), 0);
+  }
+  createBankLoan() {
+    if (this.bankLoanForm.invalid || this.savingBankLoan()) return;
+    this.savingBankLoan.set(true);
+    this.http.post("/api/v1/bank-loans", this.bankLoanForm.getRawValue()).subscribe({
+      next: () => {
+        this.savingBankLoan.set(false);
+        this.showBankLoan.set(false);
+        this.bankLoanForm.reset({ lenderName: "", principal: null as any, installmentCount: 24, installmentAmount: null as any, startDate: new Date().toISOString().slice(0, 10) });
+        this.loadBankLoan();
+        LENDIX_ALERT.fire({ icon: "success", title: "Obligación registrada", text: "Ya puedes seleccionar el préstamo y marcar sus cuotas.", timer: 1900, showConfirmButton: false });
+      },
+      error: (e) => {
+        this.savingBankLoan.set(false);
+        LENDIX_ALERT.fire("No se pudo registrar", e?.error?.message || "Revisa los datos del préstamo.", "error");
       },
     });
   }
