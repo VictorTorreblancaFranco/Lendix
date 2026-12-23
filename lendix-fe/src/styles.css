@@ -232,6 +232,69 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.content::-webkit-scrollbar,.tab
 .bank-loan-list-panel{flex:0 0 auto!important}.bank-loans-list{overflow:auto}.bank-loans-list .row{grid-template-columns:1.6fr 1fr 1fr .8fr .9fr;min-width:720px;cursor:pointer}.bank-loans-list .row:not(.head):hover,.bank-loans-list .row.selected{background:#eff8f6}.bank-loans-list small{display:block;color:var(--muted);font-size:11px;margin-top:4px;font-weight:400}
 @media(max-width:760px){.bank-loan-summary{grid-template-columns:1fr 1fr}.bank-loan-table{overflow-x:auto}.bank-loan-table .row{min-width:680px}}
 
+/* Bank obligations: clearer hierarchy, progress at a glance, and contained schedule scrolling. */
+.bank-loan-module{gap:16px!important}
+.bank-loan-page-heading{margin-bottom:2px}
+.bank-loan-overview,.bank-loan-detail{padding:22px 24px!important}
+.bank-loan-section-head,.bank-loan-detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}
+.section-kicker{color:#327986;font-size:10px;font-weight:800;letter-spacing:.14em;margin-bottom:6px}
+.bank-loan-section-head h2,.bank-loan-detail-head h2{margin:0 0 5px;font-size:20px}
+.bank-loan-section-head p,.bank-loan-detail-head p{margin:0;color:var(--muted);font-size:13px}
+.section-help{align-self:center;border:1px solid #d7ebe7;border-radius:999px;background:#f1f8f7;color:#327986;padding:7px 11px;font-size:11px;font-weight:700;white-space:nowrap}
+.bank-loans-list{margin-top:16px;border:1px solid #edf0f4;border-radius:14px;overflow:auto}
+.bank-loans-list .row{grid-template-columns:1.6fr 1.05fr .95fr 1.1fr .75fr;min-width:790px;padding:16px 14px;border-bottom-color:#edf0f4}
+.bank-loans-list .row:last-child{border-bottom:0}
+.bank-loans-list .row.head{background:#fbfcfd;padding-top:12px;padding-bottom:12px}
+.bank-loan-select-row{transition:background .15s,box-shadow .15s;cursor:pointer}
+.bank-loan-select-row.selected{background:#eff8f6;box-shadow:inset 3px 0 #35b99a}
+.bank-loan-select-row:hover{background:#f5fbfa}
+.bank-loans-list small,.bank-loan-table small{display:block;color:var(--muted);font-size:11px;margin-top:4px;font-weight:400}
+.loan-progress{display:block;width:100%;height:6px;margin-top:8px;border-radius:99px;background:#e5eeec;overflow:hidden}
+.loan-progress em{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#31b892,#55d2ac);font-style:normal}
+.bank-loan-detail-head{padding-bottom:18px;border-bottom:1px solid #edf0f4}
+.bank-loan-detail-head>.status{margin-top:3px}
+.positive-value{color:#16966f!important}
+.bank-loan-summary{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0 24px}
+.bank-loan-summary>div{min-height:82px;align-content:center;background:#f7fbfa;border:1px solid #deefeb;border-radius:14px;padding:14px 15px}
+.bank-loan-summary span{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.bank-loan-summary strong{font-size:19px}
+.bank-loan-heading{align-items:center;margin-bottom:10px}
+.bank-loan-heading h2{font-size:18px}
+.schedule-count{border-radius:999px;background:#e9fbf4;color:#168e68;padding:7px 11px;font-size:11px;font-weight:800;white-space:nowrap}
+.bank-loan-table{margin-top:0;border:1px solid #edf0f4;border-radius:14px;overflow:auto;max-height:390px;scrollbar-width:thin;scrollbar-color:#b7cfcc transparent}
+.bank-loan-table .row{grid-template-columns:.65fr 1.2fr 1fr 1fr 1.35fr;min-width:720px;padding:14px 14px}
+.bank-loan-table .row.head{position:sticky;top:0;z-index:2;background:#fbfcfd;border-bottom:1px solid #dfe8e6}
+.bank-loan-table .pay-action{border:1px solid #bfe5d8;background:#e9fbf4;color:#168e68}
+.empty-state{padding:22px 14px!important;color:var(--muted)!important;text-align:center}
+.bank-loan-empty{display:grid;place-items:center;text-align:center;padding:48px 24px!important}
+.empty-icon{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:#e9fbf4;color:#168e68;font-size:28px;margin-bottom:12px}
+.bank-loan-empty h2{margin-bottom:6px}
+.bank-loan-empty p{max-width:430px;margin-bottom:18px}
+.bank-loan-form-modal .form-grid label small{color:var(--muted);font-size:11px;font-weight:400}
+.bank-loan-form-modal .form-grid{gap:2px 18px}
+@media(min-width:761px){
+  .bank-loan-module{display:flex!important;overflow:auto!important;height:100%!important;padding-bottom:12px}
+  .bank-loan-module>.panel{flex:0 0 auto!important;overflow:visible!important}
+  .bank-loan-overview{min-height:210px}
+  .bank-loan-detail{min-height:520px}
+}
+@media(max-width:760px){
+  .bank-loan-section-head,.bank-loan-detail-head{display:block}
+  .section-help{display:inline-block;margin-top:12px}
+  .bank-loan-summary{grid-template-columns:1fr 1fr;margin-bottom:18px}
+  .bank-loan-summary>div{min-height:74px;padding:12px}
+  .bank-loan-summary strong{font-size:16px}
+  .bank-loan-heading{align-items:flex-start;gap:10px}
+  .schedule-count{margin-top:5px}
+  .bank-loan-detail{padding:18px!important}
+  .bank-loan-table{max-height:none}
+}
+@media(max-width:480px){
+  .bank-loan-summary{grid-template-columns:1fr}
+  .bank-loan-page-heading .heading-actions{gap:8px}
+  .bank-loan-page-heading .heading-actions button{font-size:12px}
+}
+
 /* Group loan workspace: keep the member selector visible before the lower fee fields. */
 .group-loans-module{gap:18px}
 .group-create-panel{padding:26px 30px}
