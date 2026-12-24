@@ -139,6 +139,19 @@ public class GroupLoanController {
         return update.fetch().one().switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Integrante no encontrado")));
     }
 
+    @PostMapping("/{groupId}/members/{memberId}/installments/{installmentId}/reset")
+    public Mono<Map<String, Object>> resetPayment(@PathVariable UUID groupId, @PathVariable UUID memberId, @PathVariable UUID installmentId) {
+        Mono<Map<String, Object>> flow = db.sql("SELECT gi.id FROM group_installments gi JOIN group_members gm ON gm.id=gi.group_member_id WHERE gi.id=:installment AND gm.id=:member AND gm.group_id=:group FOR UPDATE")
+                .bind("installment", installmentId).bind("member", memberId).bind("group", groupId).fetch().one()
+                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Pago no encontrado en este grupo")))
+                .flatMap(row -> db.sql("UPDATE group_installments SET amount_paid=0,late_fee=0,paid_at=NULL,payment_method=NULL,status='PENDING' WHERE id=:id RETURNING *")
+                        .bind("id", installmentId).fetch().one()
+                        .flatMap(updated -> db.sql("DELETE FROM group_payments WHERE group_installment_id=:id").bind("id", installmentId).fetch().rowsUpdated()
+                                .then(db.sql("UPDATE group_loans SET status=CASE WHEN status='CLOSED' THEN 'DISBURSED' ELSE status END,updated_at=now() WHERE id=:group").bind("group", groupId).fetch().rowsUpdated())
+                                .thenReturn(Map.of("reset", true, "installment", updated))));
+        return tx.transactional(flow);
+    }
+
     @PostMapping("/{groupId}/disburse")
     public Mono<Map<String, Object>> disburse(@PathVariable UUID groupId, @RequestBody(required = false) DisbursementRequest request) {
         String method = request == null || blank(request.method()) ? "CASH" : request.method().trim().toUpperCase();
@@ -168,11 +181,14 @@ public class GroupLoanController {
         LocalDate paidAt = request.paidAt() == null ? LocalDate.now() : request.paidAt();
         String method = request.paymentMethod() == null ? "CASH" : request.paymentMethod().trim().toUpperCase();
         if (!METHODS.contains(method)) return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Medio de pago no válido"));
-        Mono<Map<String, Object>> flow = db.sql("SELECT gi.*,g.late_fee_1_3,g.late_fee_4_5,g.late_fee_6_plus FROM group_installments gi JOIN group_members gm ON gm.id=gi.group_member_id JOIN group_loans g ON g.id=gm.group_id WHERE g.id=:group AND gm.id=:member AND gi.id=:installment FOR UPDATE")
+        Mono<Map<String, Object>> flow = db.sql("SELECT gi.*,g.late_fee_1_3,g.late_fee_4_5,g.late_fee_6_plus,COALESCE((SELECT MIN(gi2.installment_number) FROM group_installments gi2 JOIN group_members gm2 ON gm2.id=gi2.group_member_id WHERE gm2.group_id=g.id AND gi2.status='PENDING'),g.term_count + 1) AS current_round FROM group_installments gi JOIN group_members gm ON gm.id=gi.group_member_id JOIN group_loans g ON g.id=gm.group_id WHERE g.id=:group AND gm.id=:member AND gi.id=:installment FOR UPDATE")
                 .bind("group", groupId).bind("member", memberId).bind("installment", installmentId).fetch().one()
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuota no encontrada")))
                 .flatMap(row -> {
                     if ("PAID".equals(String.valueOf(row.get("status")))) return Mono.error(new ResponseStatusException(HttpStatus.CONFLICT, "La cuota ya está pagada"));
+                    int currentRound = ((Number) row.get("current_round")).intValue();
+                    int requestedRound = ((Number) row.get("installment_number")).intValue();
+                    if (requestedRound != currentRound) return Mono.error(new ResponseStatusException(HttpStatus.CONFLICT, "La cuota grupal activa es la #" + currentRound + ". Primero deben cerrar esa cuota todos los integrantes."));
                     LocalDate due = (LocalDate) row.get("due_date");
                     long days = Math.max(0, ChronoUnit.DAYS.between(due, paidAt));
                     BigDecimal late = days <= 0 ? BigDecimal.ZERO : days <= 3 ? money(row.get("late_fee_1_3")) : days <= 5 ? money(row.get("late_fee_4_5")) : money(row.get("late_fee_6_plus"));
