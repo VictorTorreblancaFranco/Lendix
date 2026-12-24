@@ -1809,7 +1809,9 @@ export class AppComponent {
   }
   private apiErrorMessage(error: any): string {
     const payload = error?.error;
-    if (typeof payload === "string" && payload.trim()) return payload;
+    if (error?.status === 401) return "Tu sesión terminó. Ingresa nuevamente para guardar los cambios.";
+    if (error?.status === 403) return "La sesión de seguridad expiró. Recarga la página e inicia sesión nuevamente.";
+    if (typeof payload === "string" && payload.trim() && payload.trim().toLowerCase() !== "access denied") return payload;
     if (typeof payload?.message === "string" && payload.message.trim()) return payload.message;
     if (payload?.errors && typeof payload.errors === "object") {
       return Object.values(payload.errors).filter(Boolean).join("<br>");
