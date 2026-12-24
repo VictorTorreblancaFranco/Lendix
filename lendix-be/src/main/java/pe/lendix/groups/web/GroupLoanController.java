@@ -1,6 +1,7 @@
 package pe.lendix.groups.web;
 
 import java.io.ByteArrayOutputStream;
+import java.awt.Color;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -277,7 +278,7 @@ public class GroupLoanController {
     }
     private static void drawIndividualContract(PDPageContentStream out, Map<String, Object> group, Map<String, Object> member) throws Exception {
         final float left = 42, width = 511;
-        out.setStrokingColor(38, 91, 103);
+        out.setStrokingColor(new Color(38, 91, 103));
         out.setLineWidth(1.2f);
         out.moveTo(left, 800); out.lineTo(left + width, 800); out.stroke();
         text(out, "LENDIX", left, 775, 22, true);
@@ -285,7 +286,7 @@ public class GroupLoanController {
         text(out, "CONTRATO INDIVIDUAL DE PRESTAMO", left, 744, 16, true);
         text(out, "Y GARANTIA SOLIDARIA", left, 724, 12, true);
         text(out, "Contrato individual. Solo firma la persona prestataria identificada en este documento.", left, 704, 9, false);
-        out.setStrokingColor(190, 210, 210); out.setLineWidth(.7f); out.moveTo(left, 690); out.lineTo(left + width, 690); out.stroke();
+        out.setStrokingColor(new Color(190, 210, 210)); out.setLineWidth(.7f); out.moveTo(left, 690); out.lineTo(left + width, 690); out.stroke();
 
         float y = 670;
         y = section(out, "1. IDENTIFICACION DEL PRESTATARIO", y, left, width);
@@ -319,7 +320,7 @@ public class GroupLoanController {
         y = paragraph(out, "Leido el presente contrato, declaro comprender su contenido, las fechas, importes, mora y alcance de la garantia solidaria. Lo suscribo voluntariamente en señal de conformidad. Este documento corresponde exclusivamente a la persona prestataria identificada arriba; no requiere la firma de los demas integrantes en esta hoja.", left + 12, y, width - 24, 9, 13);
 
         float signY = 105;
-        out.setStrokingColor(120, 140, 145); out.setLineWidth(.6f);
+        out.setStrokingColor(new Color(120, 140, 145)); out.setLineWidth(.6f);
         out.moveTo(left + 18, signY); out.lineTo(left + 230, signY); out.stroke();
         out.moveTo(left + 285, signY); out.lineTo(left + width - 18, signY); out.stroke();
         text(out, "Firma del prestatario", left + 55, signY - 17, 9, true);
@@ -331,8 +332,8 @@ public class GroupLoanController {
         text(out, "Modelo individual de prestamo grupal · Conservar una copia firmada", left, 42, 8, false);
     }
     private static float section(PDPageContentStream out, String title, float y, float x, float width) throws Exception {
-        out.setNonStrokingColor(235, 245, 244); out.addRect(x, y - 4, width, 19); out.fill();
-        out.setNonStrokingColor(18, 52, 66); text(out, title, x + 10, y + 2, 9, true); return y - 29;
+        out.setNonStrokingColor(new Color(235, 245, 244)); out.addRect(x, y - 4, width, 19); out.fill();
+        out.setNonStrokingColor(new Color(18, 52, 66)); text(out, title, x + 10, y + 2, 9, true); return y - 29;
     }
     private static float paragraph(PDPageContentStream out, String value, float x, float y, float width, int size, float leading) throws Exception {
         for (String line : wrap(clean(value), Math.max(45, (int) (width / (size * .52f))))) { text(out, line, x, y, size, false); y -= leading; }
