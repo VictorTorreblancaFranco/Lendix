@@ -63,10 +63,13 @@ public class SecurityConfig {
                 "/api/v1/payments/*/method",
                 "/api/v1/payments/*/reverse");
         var customerUpdatePath = ServerWebExchangeMatchers.pathMatchers(HttpMethod.PUT, "/api/v1/customers/*");
+        var customerCreatePath = ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/v1/customers");
         var csrfExemptPaths = (org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher) exchange ->
                 disbursementPaths.matches(exchange).flatMap(first -> first.isMatch()
                         ? org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher.MatchResult.match()
-                        : customerUpdatePath.matches(exchange));
+                        : customerUpdatePath.matches(exchange).flatMap(update -> update.isMatch()
+                                ? org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher.MatchResult.match()
+                                : customerCreatePath.matches(exchange)));
         return http
                 .csrf(csrf -> csrf.csrfTokenRepository(new WebSessionServerCsrfTokenRepository())
                         .requireCsrfProtectionMatcher(exchange -> csrfExemptPaths.matches(exchange)
