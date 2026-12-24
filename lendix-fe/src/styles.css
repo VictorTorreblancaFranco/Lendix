@@ -295,6 +295,20 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.content::-webkit-scrollbar,.tab
   .bank-loan-page-heading .heading-actions button{font-size:12px}
 }
 
+/* Global scrollbar policy: scrolling remains enabled, but no scrollbar chrome is shown. */
+*, *::before, *::after {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+*::-webkit-scrollbar,
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-thumb {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
+
 /* Group loan workspace: keep the member selector visible before the lower fee fields. */
 .group-loans-module{gap:18px}
 .group-create-panel{padding:26px 30px}
