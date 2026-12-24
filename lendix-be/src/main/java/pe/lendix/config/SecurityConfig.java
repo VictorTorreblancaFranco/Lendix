@@ -57,7 +57,10 @@ public class SecurityConfig {
         var disbursementPaths = ServerWebExchangeMatchers.pathMatchers(
                 "/api/v1/group-loans/*/members/*/disbursement",
                 "/api/v1/group-loans/*/disburse",
-                "/api/v1/loans/*/payments");
+                "/api/v1/loans/*/payments",
+                "/api/v1/payments/*/date",
+                "/api/v1/payments/*/method",
+                "/api/v1/payments/*/reverse");
         return http
                 .csrf(csrf -> csrf.csrfTokenRepository(new WebSessionServerCsrfTokenRepository())
                         .requireCsrfProtectionMatcher(exchange -> disbursementPaths.matches(exchange)
