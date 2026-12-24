@@ -209,7 +209,7 @@ public class GroupLoanController {
         LocalDate paidAt = request == null || request.paidAt() == null ? LocalDate.now() : request.paidAt();
         String method = request == null || blank(request.paymentMethod()) ? "CASH" : request.paymentMethod().trim().toUpperCase();
         if (!METHODS.contains(method)) return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Medio de pago no válido"));
-        Mono<Map<String, Object>> flow = db.sql("SELECT gi.*,g.late_fee_1_3,g.late_fee_4_5,g.late_fee_6_plus FROM group_installments gi JOIN group_members gm ON gm.id=gi.group_member_id JOIN group_loans g ON g.id=gm.group_id WHERE g.id=:group AND gi.status='PENDING' ORDER BY gi.due_date,gi.installment_number FOR UPDATE")
+        Mono<Map<String, Object>> flow = db.sql("SELECT gi.*,g.late_fee_1_3,g.late_fee_4_5,g.late_fee_6_plus FROM group_installments gi JOIN group_members gm ON gm.id=gi.group_member_id JOIN group_loans g ON g.id=gm.group_id WHERE g.id=:group AND gi.status='PENDING' AND gi.installment_number=COALESCE((SELECT MIN(gi2.installment_number) FROM group_installments gi2 JOIN group_members gm2 ON gm2.id=gi2.group_member_id WHERE gm2.group_id=g.id AND gi2.status='PENDING'),g.term_count + 1) ORDER BY gi.due_date,gi.installment_number FOR UPDATE")
                 .bind("group", groupId).fetch().all().collectList().flatMap(items -> {
                     if (items.isEmpty()) return Mono.error(new ResponseStatusException(HttpStatus.CONFLICT, "No hay cuotas pendientes en este grupo"));
                     return Flux.fromIterable(items).concatMap(row -> {
@@ -221,7 +221,7 @@ public class GroupLoanController {
                                 .bind("amount", amount).bind("fee", late).bind("paidAt", paidAt).bind("method", method).bind("id", row.get("id")).fetch().rowsUpdated()
                                 .then(db.sql("INSERT INTO group_payments(group_installment_id,amount,late_fee,promoter_commission,paid_at,payment_method,notes) VALUES(:installment,:amount,:fee,:commission,:paidAt,:method,:notes)")
                                         .bind("installment", row.get("id")).bind("amount", amount).bind("fee", late).bind("commission", row.get("promoter_commission")).bind("paidAt", paidAt).bind("method", method).bind("notes", "Pago general del grupo").fetch().rowsUpdated());
-                    }).then(db.sql("UPDATE group_loans SET status='CLOSED',updated_at=now() WHERE id=:group").bind("group", groupId).fetch().rowsUpdated()).thenReturn(Map.of("paidInstallments", items.size(), "paymentMethod", method));
+                    }).then(db.sql("UPDATE group_loans SET status=CASE WHEN NOT EXISTS (SELECT 1 FROM group_installments gi2 JOIN group_members gm2 ON gm2.id=gi2.group_member_id WHERE gm2.group_id=:group AND gi2.status='PENDING') THEN 'CLOSED' ELSE status END,updated_at=now() WHERE id=:group").bind("group", groupId).fetch().rowsUpdated()).thenReturn(Map.of("paidInstallments", items.size(), "paymentMethod", method));
                 });
         return tx.transactional(flow);
     }

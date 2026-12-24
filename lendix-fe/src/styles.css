@@ -393,6 +393,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.content::-webkit-scrollbar,.tab
 @media(max-width:760px){.group-create-panel{padding:18px}.group-form{grid-template-columns:1fr}.member-picker,.member-picker-multiple{grid-template-columns:1fr}.member-picker .secondary,.member-picker-multiple>button{width:100%;grid-column:1;grid-row:auto}.member-picker-head{align-items:stretch;flex-direction:column;gap:4px}.member-picker-head>span{padding:0}.customer-selection-list{grid-template-columns:1fr;max-height:220px}.form-actions{flex-direction:column}.form-actions button{width:100%}.group-table .row{min-width:850px}.group-detail{max-height:calc(100vh - 24px)}.group-member-head{flex-direction:column}.group-member-head strong{align-self:flex-start}}
 @media(max-width:760px){.promoter-picker{grid-template-columns:1fr}.promoter-picker>span{padding:0;white-space:normal}}
 @media(max-width:760px){.group-kpi-grid{grid-template-columns:1fr 1fr}.collection-grid{grid-template-columns:1fr}.collection-board-head{flex-direction:column}.collection-progress{align-self:flex-start}.group-quick-setup{grid-template-columns:1fr}.group-quick-setup>div{grid-column:auto}.group-quick-setup button{width:100%}}
+.round-pay-all{display:block;margin:14px auto 0;font-size:12px}.locked-installment{color:#9a6d25;font-size:10px;font-weight:700}
 
 /* Responsive navigation: full menu on mobile, instead of a clipped icon strip. */
 .sidebar-toggle{display:none;background:transparent;color:#245e69;font-size:22px;padding:4px 8px;border-radius:8px}
