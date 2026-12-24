@@ -14,6 +14,7 @@ import org.springframework.transaction.reactive.TransactionalOperator;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -92,6 +93,37 @@ public class BankLoanController {
                                         .thenReturn(loan))));
     }
 
+    @PutMapping("/{id}")
+    public Mono<Map<String, Object>> update(@PathVariable UUID id, @Valid @RequestBody UpdateBankLoanRequest request) {
+        return tx.transactional(db.sql("SELECT l.*, (SELECT COUNT(*) FROM bank_loan_installments i WHERE i.bank_loan_id=l.id AND i.status='PAID') AS paid_count "
+                        + "FROM bank_loans l WHERE l.id=:id FOR UPDATE")
+                .bind("id", id).fetch().one()
+                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Préstamo bancario no encontrado")))
+                .flatMap(current -> {
+                    int paid = ((Number) current.get("paid_count")).intValue();
+                    int currentCount = ((Number) current.get("installment_count")).intValue();
+                    if (paid > 0 && request.installmentCount() != currentCount) {
+                        return Mono.error(new ResponseStatusException(HttpStatus.CONFLICT,
+                                "No puedes cambiar el número de cuotas después de registrar pagos"));
+                    }
+                    LocalDate start = request.startDate() == null ? (LocalDate) current.get("start_date") : request.startDate();
+                    return db.sql("UPDATE bank_loans SET lender_name=:name,principal=:principal,installment_count=:count,start_date=:start,updated_at=now() WHERE id=:id RETURNING *")
+                            .bind("name", request.lenderName().trim()).bind("principal", request.principal())
+                            .bind("count", request.installmentCount()).bind("start", start).bind("id", id).fetch().one()
+                            .flatMap(updated -> {
+                                if (request.installmentCount() != currentCount) {
+                                    return db.sql("DELETE FROM bank_loan_installments WHERE bank_loan_id=:id").bind("id", id).fetch().rowsUpdated()
+                                            .thenMany(Flux.range(1, request.installmentCount()).concatMap(number -> db.sql("INSERT INTO bank_loan_installments(bank_loan_id,installment_number,due_date,amount_due) VALUES(:loan,:number,:due,:amount)")
+                                                    .bind("loan", id).bind("number", number).bind("due", start.plusMonths(number)).bind("amount", request.installmentAmount()).fetch().rowsUpdated()))
+                                            .then(Mono.just(updated));
+                                }
+                                return db.sql("UPDATE bank_loan_installments SET due_date=:due_base + (installment_number * interval '1 month'),amount_due=:amount WHERE bank_loan_id=:loan AND status<>'PAID'")
+                                        .bind("due_base", start).bind("amount", request.installmentAmount()).bind("loan", id).fetch().rowsUpdated()
+                                        .thenReturn(updated);
+                            });
+                }));
+    }
+
     @PostMapping("/{loanId}/installments/{installmentId}/pay")
     public Mono<Map<String, Object>> pay(@PathVariable UUID loanId, @PathVariable UUID installmentId,
                                          @Valid @RequestBody PayInstallmentRequest request) {
@@ -128,6 +160,9 @@ public class BankLoanController {
     public record CreateBankLoanRequest(@NotBlank String lenderName, @NotNull @Positive BigDecimal principal,
                                         @NotNull @Positive Integer installmentCount, @Positive BigDecimal installmentAmount,
                                         Integer paidInstallments,
+                                        LocalDate startDate) {}
+    public record UpdateBankLoanRequest(@NotBlank String lenderName, @NotNull @Positive BigDecimal principal,
+                                        @NotNull @Positive Integer installmentCount, @NotNull @Positive BigDecimal installmentAmount,
                                         LocalDate startDate) {}
     public record PayInstallmentRequest(LocalDate paidAt) {}
 }

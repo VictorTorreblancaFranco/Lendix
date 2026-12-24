@@ -270,6 +270,8 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.content::-webkit-scrollbar,.tab
 .empty-icon{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:#e9fbf4;color:#168e68;font-size:28px;margin-bottom:12px}
 .bank-loan-empty h2{margin-bottom:6px}
 .bank-loan-empty p{max-width:430px;margin-bottom:18px}
+.bank-loan-page-edit{display:flex;justify-content:flex-end;margin-top:-4px}
+.bank-loan-edit-button{padding:8px 12px!important;font-size:12px!important;white-space:nowrap}
 .bank-loan-form-modal .form-grid label small{color:var(--muted);font-size:11px;font-weight:400}
 .bank-loan-form-modal .form-grid{gap:2px 18px}
 @media(min-width:761px){
@@ -287,6 +289,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.content::-webkit-scrollbar,.tab
   .bank-loan-heading{align-items:flex-start;gap:10px}
   .schedule-count{margin-top:5px}
   .bank-loan-detail{padding:18px!important}
+  .bank-loan-page-edit{justify-content:stretch}.bank-loan-page-edit button{width:100%}
   .bank-loan-table{max-height:none}
 }
 @media(max-width:480px){
