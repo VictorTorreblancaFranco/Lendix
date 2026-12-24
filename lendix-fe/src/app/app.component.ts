@@ -921,7 +921,7 @@ const LENDIX_ALERT = Swal.mixin({
                         class="icon-action"
                         data-tooltip="Descargar voucher PDF"
                         aria-label="Descargar voucher PDF"
-                        (click)="openPdfPreview('/api/v1/payments/' + p.id + '/receipt', 'Voucher de pago · ' + p.full_name)"
+                        (click)="openPdfPreview('/api/v1/payments/' + paymentId(p) + '/receipt', 'Voucher de pago · ' + p.full_name)"
                       >
                         ▤</button
                       ><button
@@ -1479,6 +1479,10 @@ export class AppComponent {
         error: () => this.paymentHistory.set([]),
       });
   }
+  paymentId(payment: any): string | null {
+    const id = payment?.id ?? payment?.payment_id ?? payment?.paymentId;
+    return id ? String(id) : null;
+  }
   formatPaymentDateTime(payment: any) {
     const created = payment?.created_at || payment?.createdAt;
     if (created) {
@@ -1546,6 +1550,11 @@ export class AppComponent {
     a.click();
   }
   correctPaymentDate(payment: any) {
+    const id = this.paymentId(payment);
+    if (!id) {
+      LENDIX_ALERT.fire("No se pudo corregir", "Este movimiento no tiene identificador. Recarga la página e inténtalo nuevamente.", "error");
+      return;
+    }
     LENDIX_ALERT.fire({
       title: "Corregir fecha efectiva",
       text: "Usa la fecha en la que el cliente realmente pagó.",
@@ -1563,7 +1572,7 @@ export class AppComponent {
         didOpen: () => LENDIX_ALERT.showLoading(),
       });
       this.http
-        .put("/api/v1/payments/" + payment.id + "/date", {
+        .put("/api/v1/payments/" + encodeURIComponent(id) + "/date", {
           paidAt: result.value,
         })
         .subscribe({
@@ -1588,6 +1597,11 @@ export class AppComponent {
     });
   }
   correctPaymentMethod(payment: any) {
+    const id = this.paymentId(payment);
+    if (!id) {
+      LENDIX_ALERT.fire("No se pudo corregir", "Este movimiento no tiene identificador. Recarga la página e inténtalo nuevamente.", "error");
+      return;
+    }
     LENDIX_ALERT.fire({
       title: "Corregir medio de pago",
       text: "Solo cambiará el medio registrado; el importe y el saldo no se modificarán.",
@@ -1610,7 +1624,7 @@ export class AppComponent {
         didOpen: () => LENDIX_ALERT.showLoading(),
       });
       this.http
-        .put("/api/v1/payments/" + payment.id + "/method", {
+        .put("/api/v1/payments/" + encodeURIComponent(id) + "/method", {
           paymentMethod: result.value,
         })
         .subscribe({
@@ -1634,6 +1648,11 @@ export class AppComponent {
     });
   }
   reversePayment(payment: any) {
+    const id = this.paymentId(payment);
+    if (!id) {
+      LENDIX_ALERT.fire("No se pudo revertir", "Este movimiento no tiene identificador. Recarga la página e inténtalo nuevamente.", "error");
+      return;
+    }
     LENDIX_ALERT.fire({
       title: "¿Revertir pago?",
       text: "El importe volverá a la cuota y se recalculará el saldo.",
@@ -1652,7 +1671,7 @@ export class AppComponent {
         didOpen: () => LENDIX_ALERT.showLoading(),
       });
       this.http
-        .post("/api/v1/payments/" + payment.id + "/reverse", {
+        .post("/api/v1/payments/" + encodeURIComponent(id) + "/reverse", {
           reason: result.value,
         })
         .subscribe({
