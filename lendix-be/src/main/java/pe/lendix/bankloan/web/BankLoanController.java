@@ -49,6 +49,20 @@ public class BankLoanController {
                 .bind("id", id).fetch().all();
     }
 
+    @PutMapping("/{loanId}/installments/{installmentId}")
+    public Mono<Map<String, Object>> updateInstallmentDueDate(@PathVariable UUID loanId,
+                                                               @PathVariable UUID installmentId,
+                                                               @Valid @RequestBody UpdateInstallmentRequest request) {
+        return db.sql("UPDATE bank_loan_installments SET due_date=:due_date "
+                        + "WHERE id=:installment AND bank_loan_id=:loan "
+                        + "RETURNING id,bank_loan_id,installment_number,due_date,amount_due,status,paid_at")
+                .bind("due_date", request.dueDate()).bind("installment", installmentId).bind("loan", loanId)
+                .fetch().one()
+                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuota no encontrada")))
+                .flatMap(updated -> db.sql("UPDATE bank_loans SET updated_at=now() WHERE id=:loan")
+                        .bind("loan", loanId).fetch().rowsUpdated().thenReturn(updated));
+    }
+
     @PostMapping
     @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.CREATED)
     public Mono<Map<String, Object>> create(@Valid @RequestBody CreateBankLoanRequest request) {
@@ -164,5 +178,6 @@ public class BankLoanController {
     public record UpdateBankLoanRequest(@NotBlank String lenderName, @NotNull @Positive BigDecimal principal,
                                         @NotNull @Positive Integer installmentCount, @NotNull @Positive BigDecimal installmentAmount,
                                         LocalDate startDate) {}
+    public record UpdateInstallmentRequest(@NotNull LocalDate dueDate) {}
     public record PayInstallmentRequest(LocalDate paidAt) {}
 }
