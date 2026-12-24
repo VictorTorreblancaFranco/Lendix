@@ -113,11 +113,12 @@ export class GroupLoansComponent {
       html: `<p style="text-align:left;margin:0 0 10px">Selecciona cómo entregarás el dinero a cada integrante. No necesitas registrar números de cuenta.</p><div style="max-height:360px;overflow:auto">${rows}</div>`,
       background: "#fbfcfb", color: "#123442", confirmButtonColor: "#327986", cancelButtonColor: "#7a8790",
       showCancelButton: true, confirmButtonText: "Confirmar desembolso", cancelButtonText: "Cancelar",
+      preConfirm: () => ({ methods: members.map((_: any, index: number) => (document.getElementById(`member-disbursement-${index}`) as HTMLSelectElement).value) }),
     });
     if (!result.isConfirmed) return;
     try {
       for (let index = 0; index < members.length; index++) {
-        const method = (document.getElementById(`member-disbursement-${index}`) as HTMLSelectElement).value;
+        const method = result.value.methods[index];
         await firstValueFrom(this.http.patch(`/api/v1/group-loans/${id}/members/${members[index].member.id}/disbursement`, { method, reference: null }));
       }
       await firstValueFrom(this.http.post(`/api/v1/group-loans/${id}/disburse`, { method: 'MIXED', reference: null }));
