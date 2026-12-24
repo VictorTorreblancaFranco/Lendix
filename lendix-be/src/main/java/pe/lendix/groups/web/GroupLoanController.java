@@ -329,7 +329,7 @@ public class GroupLoanController {
         out.moveTo(left + 285, signY); out.lineTo(left + width - 18, signY); out.stroke();
         text(out, "Firma del prestatario", left + 55, signY - 17, 9, true);
         PDImageXObject adminSignature = PDImageXObject.createFromByteArray(document, cleanSignaturePng(), "admin-signature");
-        out.drawImage(adminSignature, left + 325, signY + 4, 125, 52);
+        out.drawImage(adminSignature, left + 310, signY + 2, 160, 95);
         text(out, "Firma del administrador", left + 330, signY - 17, 9, true);
         text(out, "Nombre: " + clean(member.get("full_name")), left + 18, signY - 34, 8, false);
         text(out, "Lendix · Administracion", left + 285, signY - 34, 8, false);
@@ -344,8 +344,9 @@ public class GroupLoanController {
             for (int x = 0; x < source.getWidth(); x++) {
                 int rgb = source.getRGB(x, y);
                 int red = (rgb >> 16) & 0xff, green = (rgb >> 8) & 0xff, blue = rgb & 0xff;
-                boolean background = blue > red * 1.35 && green > red * 1.25 && blue > 100;
-                clean.setRGB(x, y, background ? 0x00000000 : 0xff000000);
+                int luminance = (red * 299 + green * 587 + blue * 114) / 1000;
+                int alpha = luminance >= 235 ? 0 : Math.min(255, Math.max(0, (235 - luminance) * 4));
+                clean.setRGB(x, y, (alpha << 24));
             }
         }
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
