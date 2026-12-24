@@ -295,6 +295,23 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.content::-webkit-scrollbar,.tab
   .bank-loan-page-heading .heading-actions button{font-size:12px}
 }
 
+/* Bank loan detail opens on demand so several obligations stay compact. */
+.bank-loan-detail-backdrop{position:fixed;inset:0;z-index:75;display:grid;place-items:center;padding:22px;background:rgba(6,31,42,.58);backdrop-filter:blur(5px)}
+.bank-loan-detail-modal{width:min(1040px,100%);max-height:min(820px,calc(100vh - 44px));overflow:hidden;background:#fbfcfb;border:1px solid #dce7e5;border-radius:22px;padding:24px;box-shadow:0 28px 80px rgba(4,25,35,.3)}
+.bank-loan-modal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;padding-bottom:18px;border-bottom:1px solid #edf0f4}
+.bank-loan-modal-head h2{margin:0 0 5px;font:800 22px 'Plus Jakarta Sans';color:var(--ink)}
+.bank-loan-modal-head p{margin:0;color:var(--muted);font-size:13px}
+.bank-loan-modal-head-actions{display:flex;align-items:center;gap:10px}
+.bank-loan-modal-head-actions .modal-close{flex:0 0 34px}
+.bank-loan-detail-modal .bank-loan-summary{margin-top:18px}
+.bank-loan-detail-modal .bank-loan-table{max-height:calc(100vh - 390px);min-height:180px}
+@media(max-width:760px){
+  .bank-loan-detail-backdrop{padding:10px;place-items:end center}
+  .bank-loan-detail-modal{max-height:calc(100vh - 20px);padding:18px;border-radius:18px}
+  .bank-loan-modal-head h2{font-size:19px}
+  .bank-loan-detail-modal .bank-loan-table{max-height:calc(100vh - 375px)}
+}
+
 /* Global scrollbar policy: scrolling remains enabled, but no scrollbar chrome is shown. */
 *, *::before, *::after {
   scrollbar-width: none !important;
