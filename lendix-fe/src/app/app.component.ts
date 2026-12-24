@@ -1402,16 +1402,22 @@ export class AppComponent {
   payBankLoanInstallment(installment: any) {
     const loan = this.bankLoan();
     if (!loan || installment?.status === "PAID") return;
+    const today = new Date().toISOString().slice(0, 10);
     LENDIX_ALERT.fire({
       title: `¿Marcar cuota ${installment.installment_number} como pagada?`,
-      text: `${this.money(installment.amount_due)} se descontará del dinero estimado en banca.`,
+      text: `${this.money(installment.amount_due)} se descontará del dinero estimado en banca. Indica cuándo realizaste el pago.`,
       icon: "warning",
+      input: "date",
+      inputLabel: "Fecha real del pago",
+      inputValue: today,
+      inputAttributes: { max: today },
+      inputValidator: (value: string) => !value ? "Selecciona la fecha del pago" : undefined,
       showCancelButton: true,
       confirmButtonText: "Sí, marcar pagada",
       cancelButtonText: "Cancelar",
     }).then((result) => {
       if (!result.isConfirmed) return;
-      this.http.post(`/api/v1/bank-loans/${loan.id}/installments/${installment.id}/pay`, { paidAt: new Date().toISOString().slice(0, 10) }).subscribe({
+      this.http.post(`/api/v1/bank-loans/${loan.id}/installments/${installment.id}/pay`, { paidAt: result.value || today }).subscribe({
         next: () => {
           this.loadBankLoan();
           this.load();
