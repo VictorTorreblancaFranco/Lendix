@@ -162,11 +162,18 @@ public class GroupLoanController {
         String method = request == null || blank(request.method()) ? "CASH" : request.method().trim().toUpperCase();
         if (!DISBURSEMENT_METHODS.contains(method)) return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Destino de desembolso no válido"));
         if (!"CASH".equals(method) && (request == null || blank(request.reference()))) return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica el número de celular, cuenta o CCI del destino"));
-        return db.sql("SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE dni_copy_received AND utility_copy_received AND contract_signed) AS ready FROM group_members WHERE group_id=:group")
+        return db.sql("SELECT COUNT(*) AS total, COALESCE(SUM(amount),0) AS requested, "
+                + "COALESCE((SELECT total_capital FROM capital_settings WHERE id=TRUE),10000) "
+                + "- COALESCE((SELECT SUM(outstanding_principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) "
+                + "- COALESCE((SELECT SUM(GREATEST(gm2.amount-COALESCE((SELECT SUM(gi2.amount_paid) FROM group_installments gi2 WHERE gi2.group_member_id=gm2.id),0),0)) FROM group_members gm2 JOIN group_loans gl2 ON gl2.id=gm2.group_id WHERE gl2.status='DISBURSED'),0) "
+                + "+ COALESCE((SELECT SUM(interest_paid) FROM payments),0) AS available_capital "
+                + "FROM group_members WHERE group_id=:group")
                 .bind("group", groupId).fetch().one().flatMap(row -> {
                     long total = ((Number) row.get("total")).longValue();
-                    long ready = ((Number) row.get("ready")).longValue();
-                    if (total == 0 || total != ready) return Mono.error(new ResponseStatusException(HttpStatus.CONFLICT, "Faltan documentos o contratos firmados"));
+                    BigDecimal requested = money(row.get("requested"));
+                    BigDecimal available = money(row.get("available_capital"));
+                    if (total == 0) return Mono.error(new ResponseStatusException(HttpStatus.CONFLICT, "El grupo no tiene integrantes"));
+                    if (requested.compareTo(available) > 0) return Mono.error(new ResponseStatusException(HttpStatus.CONFLICT, "Capital insuficiente para desembolsar este grupo. Disponible: S/ " + available));
                     var update = db.sql("UPDATE group_loans SET status='DISBURSED',disbursement_method=:method,disbursement_reference=:reference,updated_at=now() WHERE id=:group AND status='DRAFT' RETURNING id,status,disbursement_method,disbursement_reference")
                             .bind("group", groupId).bind("method", method);
                     update = request == null || blank(request.reference()) ? update.bindNull("reference", String.class) : update.bind("reference", request.reference().trim());

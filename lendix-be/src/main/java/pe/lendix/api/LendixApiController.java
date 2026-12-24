@@ -443,19 +443,30 @@ public class LendixApiController {
     public Mono<Map<String,Object>> dashboard() { return db.sql("""
             SELECT COUNT(*) FILTER (WHERE active) AS active_customers,
                    COALESCE((SELECT total_capital FROM capital_settings WHERE id=TRUE),10000) AS total_capital,
-                   COALESCE((SELECT SUM(principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) AS capital_placed,
-                   COALESCE((SELECT SUM(amount) FROM payments),0) AS collected,
-                   COALESCE((SELECT SUM(principal_paid) FROM payments),0) AS principal_collected,
-                   COALESCE((SELECT SUM(interest_paid) FROM payments),0) AS interest_collected,
-                   COALESCE((SELECT SUM(total_due - principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) AS projected_profit,
-                   (SELECT COUNT(*) FROM payments) AS payment_count,
-                   COALESCE((SELECT SUM(outstanding_principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) AS outstanding,
-                   COALESCE((SELECT total_capital FROM capital_settings WHERE id=TRUE),10000) -
+                   COALESCE((SELECT SUM(principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) +
+                   COALESCE((SELECT SUM(gm.amount) FROM group_members gm JOIN group_loans gl ON gl.id=gm.group_id WHERE gl.status='DISBURSED'),0) AS capital_placed,
+                   COALESCE((SELECT SUM(amount) FROM payments),0) +
+                   COALESCE((SELECT SUM(gp.amount) FROM group_payments gp JOIN group_installments gi ON gi.id=gp.group_installment_id JOIN group_members gm ON gm.id=gi.group_member_id JOIN group_loans gl ON gl.id=gm.group_id WHERE gl.status IN ('DISBURSED','CLOSED')),0) AS collected,
+                   COALESCE((SELECT SUM(principal_paid) FROM payments),0) +
+                   COALESCE((SELECT SUM(LEAST(gm.amount,COALESCE((SELECT SUM(gi2.amount_paid) FROM group_installments gi2 WHERE gi2.group_member_id=gm.id),0))) FROM group_members gm JOIN group_loans gl ON gl.id=gm.group_id WHERE gl.status IN ('DISBURSED','CLOSED')),0) AS principal_collected,
+                   COALESCE((SELECT SUM(interest_paid) FROM payments),0) +
+                   COALESCE((SELECT SUM(gp.amount) FROM group_payments gp JOIN group_installments gi ON gi.id=gp.group_installment_id JOIN group_members gm ON gm.id=gi.group_member_id JOIN group_loans gl ON gl.id=gm.group_id WHERE gl.status IN ('DISBURSED','CLOSED')),0) -
+                   COALESCE((SELECT SUM(LEAST(gm.amount,COALESCE((SELECT SUM(gi2.amount_paid) FROM group_installments gi2 WHERE gi2.group_member_id=gm.id),0))) FROM group_members gm JOIN group_loans gl ON gl.id=gm.group_id WHERE gl.status IN ('DISBURSED','CLOSED')),0) AS interest_collected,
+                   COALESCE((SELECT SUM(total_due - principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) +
+                   COALESCE((SELECT SUM(gi.amount_due) FROM group_installments gi JOIN group_members gm ON gm.id=gi.group_member_id JOIN group_loans gl ON gl.id=gm.group_id WHERE gl.status='DISBURSED'),0) -
+                   COALESCE((SELECT SUM(gm.amount) FROM group_members gm JOIN group_loans gl ON gl.id=gm.group_id WHERE gl.status='DISBURSED'),0) AS projected_profit,
+                   (SELECT COUNT(*) FROM payments) +
+                   (SELECT COUNT(*) FROM group_payments) AS payment_count,
                    COALESCE((SELECT SUM(outstanding_principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) +
+                   COALESCE((SELECT SUM(GREATEST(gm.amount-COALESCE((SELECT SUM(gi2.amount_paid) FROM group_installments gi2 WHERE gi2.group_member_id=gm.id),0),0)) FROM group_members gm JOIN group_loans gl ON gl.id=gm.group_id WHERE gl.status='DISBURSED'),0) AS outstanding,
+                   COALESCE((SELECT total_capital FROM capital_settings WHERE id=TRUE),10000) -
+                   COALESCE((SELECT SUM(outstanding_principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) -
+                   COALESCE((SELECT SUM(GREATEST(gm.amount-COALESCE((SELECT SUM(gi2.amount_paid) FROM group_installments gi2 WHERE gi2.group_member_id=gm.id),0),0)) FROM group_members gm JOIN group_loans gl ON gl.id=gm.group_id WHERE gl.status='DISBURSED'),0) +
                    COALESCE((SELECT SUM(interest_paid) FROM payments),0) AS available_capital,
                    COALESCE((SELECT total_capital FROM capital_settings WHERE id=TRUE),10000) -
                    COALESCE((SELECT SUM(outstanding_principal) FROM loans WHERE status IN ('ACTIVE','OVERDUE')),0) +
                    COALESCE((SELECT SUM(interest_paid) FROM payments),0) -
+                   COALESCE((SELECT SUM(GREATEST(gm.amount-COALESCE((SELECT SUM(gi2.amount_paid) FROM group_installments gi2 WHERE gi2.group_member_id=gm.id),0),0)) FROM group_members gm JOIN group_loans gl ON gl.id=gm.group_id WHERE gl.status='DISBURSED'),0) +
                    COALESCE((SELECT SUM(amount_due) FROM bank_loan_installments WHERE status='PAID'),0) AS bank_balance,
                    COALESCE((SELECT SUM(amount_due) FROM bank_loan_installments WHERE status='PAID'),0) AS bank_loan_paid,
                    COALESCE((SELECT SUM(amount_due) FROM bank_loan_installments WHERE status='PENDING'),0) AS bank_loan_pending,
