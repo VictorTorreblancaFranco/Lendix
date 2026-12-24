@@ -63,6 +63,18 @@ public class BankLoanController {
                         .bind("loan", loanId).fetch().rowsUpdated().thenReturn(updated));
     }
 
+    @PutMapping("/{loanId}/schedule")
+    public Mono<Map<String, Object>> updateSchedule(@PathVariable UUID loanId,
+                                                     @Valid @RequestBody UpdateScheduleRequest request) {
+        return db.sql("SELECT id FROM bank_loans WHERE id=:loan")
+                .bind("loan", loanId).fetch().one()
+                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Préstamo bancario no encontrado")))
+                .flatMap(ignored -> db.sql("UPDATE bank_loan_installments SET due_date=:first_due + ((installment_number - 1) * interval '1 month') WHERE bank_loan_id=:loan")
+                        .bind("first_due", request.firstDueDate()).bind("loan", loanId).fetch().rowsUpdated())
+                .flatMap(updated -> db.sql("UPDATE bank_loans SET updated_at=now() WHERE id=:loan")
+                        .bind("loan", loanId).fetch().rowsUpdated().thenReturn(Map.of("updated_installments", updated)));
+    }
+
     @PostMapping
     @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.CREATED)
     public Mono<Map<String, Object>> create(@Valid @RequestBody CreateBankLoanRequest request) {
@@ -181,5 +193,6 @@ public class BankLoanController {
                                         @NotNull @Positive Integer installmentCount, @NotNull @Positive BigDecimal installmentAmount,
                                         LocalDate startDate, LocalDate firstDueDate) {}
     public record UpdateInstallmentRequest(@NotNull LocalDate dueDate) {}
+    public record UpdateScheduleRequest(@NotNull LocalDate firstDueDate) {}
     public record PayInstallmentRequest(LocalDate paidAt) {}
 }

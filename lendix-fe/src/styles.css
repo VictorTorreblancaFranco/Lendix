@@ -315,6 +315,9 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.content::-webkit-scrollbar,.tab
 .bank-loan-modal-head p{margin:0;color:var(--muted);font-size:13px}
 .bank-loan-modal-head-actions{display:flex;align-items:center;gap:10px}
 .bank-loan-modal-head-actions .modal-close{flex:0 0 34px}
+.bank-loan-schedule-editor{display:flex;align-items:center;gap:14px;margin:18px 0;padding:14px 16px;border:1px solid #cfe8e2;border-radius:14px;background:#f1f8f7}
+.bank-loan-schedule-editor>div{display:grid;gap:4px;flex:1}.bank-loan-schedule-editor strong{font-size:13px;color:var(--ink)}.bank-loan-schedule-editor small{color:var(--muted);font-size:11px}
+.bank-loan-schedule-editor input{border:1px solid #c5dedb;border-radius:10px;background:#fff;padding:10px;color:var(--ink)}.bank-loan-schedule-editor .primary{padding:10px 13px;white-space:nowrap}
 .bank-loan-detail-modal .bank-loan-summary{margin-top:18px}
 .bank-loan-detail-modal .bank-loan-table{max-height:calc(100vh - 390px);min-height:180px}
 @media(max-width:760px){
@@ -322,6 +325,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.content::-webkit-scrollbar,.tab
   .bank-loan-detail-modal{max-height:calc(100vh - 20px);padding:18px;border-radius:18px}
   .bank-loan-modal-head h2{font-size:19px}
   .bank-loan-detail-modal .bank-loan-table{max-height:calc(100vh - 375px)}
+  .bank-loan-modal-head-actions{flex-wrap:wrap;justify-content:flex-end}.bank-loan-modal-head-actions .bank-loan-edit-button{font-size:11px!important;padding:7px 9px!important}.bank-loan-schedule-editor{align-items:stretch;flex-direction:column}.bank-loan-schedule-editor input,.bank-loan-schedule-editor .primary{width:100%}
 }
 
 /* Global scrollbar policy: scrolling remains enabled, but no scrollbar chrome is shown. */
