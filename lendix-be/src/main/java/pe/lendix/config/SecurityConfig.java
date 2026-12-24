@@ -54,7 +54,9 @@ public class SecurityConfig {
 
     @Bean
     SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
-        var disbursementPaths = ServerWebExchangeMatchers.pathMatchers("/api/v1/group-loans/**");
+        var disbursementPaths = ServerWebExchangeMatchers.pathMatchers(
+                "/api/v1/group-loans/*/members/*/disbursement",
+                "/api/v1/group-loans/*/disburse");
         return http
                 .csrf(csrf -> csrf.csrfTokenRepository(new WebSessionServerCsrfTokenRepository())
                         .requireCsrfProtectionMatcher(exchange -> disbursementPaths.matches(exchange)
