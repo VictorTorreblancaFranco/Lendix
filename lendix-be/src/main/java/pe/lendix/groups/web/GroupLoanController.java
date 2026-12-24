@@ -1,6 +1,8 @@
 package pe.lendix.groups.web;
 
 import java.io.ByteArrayOutputStream;
+import java.awt.image.BufferedImage;
+import javax.imageio.ImageIO;
 import java.awt.Color;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -326,8 +328,7 @@ public class GroupLoanController {
         out.moveTo(left + 18, signY); out.lineTo(left + 230, signY); out.stroke();
         out.moveTo(left + 285, signY); out.lineTo(left + width - 18, signY); out.stroke();
         text(out, "Firma del prestatario", left + 55, signY - 17, 9, true);
-        PDImageXObject adminSignature = PDImageXObject.createFromByteArray(document,
-                GroupLoanController.class.getResourceAsStream("/admin-signature.png").readAllBytes(), "admin-signature");
+        PDImageXObject adminSignature = PDImageXObject.createFromByteArray(document, cleanSignaturePng(), "admin-signature");
         out.drawImage(adminSignature, left + 325, signY + 4, 125, 52);
         text(out, "Firma del administrador", left + 330, signY - 17, 9, true);
         text(out, "Nombre: " + clean(member.get("full_name")), left + 18, signY - 34, 8, false);
@@ -335,6 +336,21 @@ public class GroupLoanController {
         text(out, "DNI: " + clean(member.get("dni")), left + 18, signY - 49, 8, false);
         text(out, "Fecha de firma: ____________________", left + 285, signY - 49, 8, false);
         text(out, "Modelo individual de prestamo grupal · Conservar una copia firmada", left, 42, 8, false);
+    }
+    private static byte[] cleanSignaturePng() throws Exception {
+        BufferedImage source = ImageIO.read(GroupLoanController.class.getResourceAsStream("/admin-signature.png"));
+        BufferedImage clean = new BufferedImage(source.getWidth(), source.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < source.getHeight(); y++) {
+            for (int x = 0; x < source.getWidth(); x++) {
+                int rgb = source.getRGB(x, y);
+                int red = (rgb >> 16) & 0xff, green = (rgb >> 8) & 0xff, blue = rgb & 0xff;
+                boolean background = blue > red * 1.35 && green > red * 1.25 && blue > 100;
+                clean.setRGB(x, y, background ? 0x00000000 : 0xff000000);
+            }
+        }
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ImageIO.write(clean, "png", bytes);
+        return bytes.toByteArray();
     }
     private static float section(PDPageContentStream out, String title, float y, float x, float width) throws Exception {
         out.setNonStrokingColor(new Color(235, 245, 244)); out.addRect(x, y - 3, width, 16); out.fill();
