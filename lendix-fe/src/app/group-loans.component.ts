@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/cor
 import { HttpClient } from "@angular/common/http";
 import { FormsModule } from "@angular/forms";
 import Swal from "sweetalert2";
+import { firstValueFrom } from "rxjs";
 
 type MemberDraft = { customerId: string; full_name: string; dni: string; amount: number; weeklyDue: number; promoterCommission: number };
 
@@ -103,16 +104,27 @@ export class GroupLoansComponent {
   contractsDownloaded(id: string) { return this.downloadedContractGroups.has(String(id)); }
   readyForDisbursement() { const groupId = this.selected()?.group?.id; const members = this.selected()?.members || []; return !!groupId && this.contractsDownloaded(groupId) && members.length > 1; }
   async disburse(id: string) {
+    const members = this.selected()?.members || [];
+    const bankOptions = '<option value="INTERBANK">Interbank</option><option value="BCP">BCP</option><option value="BBVA">BBVA</option><option value="BANCO_FALABELLA">Banco Falabella</option><option value="SCOTIABANK">Scotiabank</option><option value="BANBIF">BanBif</option><option value="MIBANCO">Mibanco</option><option value="CAJA_HUANCAYO">Caja Huancayo</option><option value="CAJA_ICA">Caja Ica</option><option value="CAJA_AREQUIPA">Caja Arequipa</option>';
+    const rows = members.map((item: any, index: number) => `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center;text-align:left;margin:10px 0;padding:10px;border:1px solid #dcebe8;border-radius:10px"><b>${item.member.full_name}</b><select id="member-disbursement-${index}" class="swal2-select" style="margin:0;width:100%"><option value="CASH">Efectivo</option><option value="YAPE">Yape</option><option value="PLIN">Plin</option>${bankOptions}</select></div>`).join('');
     const result = await Swal.fire({
-      title: "Destino del desembolso",
-      text: "Registra dónde se entregará el dinero del grupo.",
+      title: "Desembolso por persona",
+      html: `<p style="text-align:left;margin:0 0 10px">Selecciona cómo entregarás el dinero a cada integrante. No necesitas registrar números de cuenta.</p><div style="max-height:360px;overflow:auto">${rows}</div>`,
       background: "#fbfcfb", color: "#123442", confirmButtonColor: "#327986", cancelButtonColor: "#7a8790",
       showCancelButton: true, confirmButtonText: "Confirmar desembolso", cancelButtonText: "Cancelar",
-      html: '<select id="disbursement-method" class="swal2-select"><option value="CASH">Efectivo</option><option value="YAPE">Yape</option><option value="PLIN">Plin</option><option value="BIM">BIM</option><option value="INTERBANK">Cuenta Interbank</option><option value="BCP">Cuenta BCP</option><option value="BBVA">Cuenta BBVA</option><option value="BANCO_FALABELLA">Cuenta Banco Falabella</option><option value="SCOTIABANK">Cuenta Scotiabank</option><option value="BANBIF">Cuenta BanBif</option><option value="MIBANCO">Cuenta Mibanco</option><option value="CAJA_HUANCAYO">Cuenta Caja Huancayo</option><option value="CAJA_ICA">Cuenta Caja Ica</option><option value="CAJA_AREQUIPA">Cuenta Caja Arequipa</option></select><input id="disbursement-reference" class="swal2-input" placeholder="Celular, número de cuenta o CCI (opcional para efectivo)">',
-      preConfirm: () => ({ method: (document.getElementById("disbursement-method") as HTMLSelectElement).value, reference: (document.getElementById("disbursement-reference") as HTMLInputElement).value.trim() }),
     });
     if (!result.isConfirmed) return;
-    this.http.post(`/api/v1/group-loans/${id}/disburse`, result.value).subscribe({ next: () => { this.openGroup(id); this.loadGroups(); } });
+    try {
+      for (let index = 0; index < members.length; index++) {
+        const method = (document.getElementById(`member-disbursement-${index}`) as HTMLSelectElement).value;
+        await firstValueFrom(this.http.patch(`/api/v1/group-loans/${id}/members/${members[index].member.id}/disbursement`, { method, reference: null }));
+      }
+      await firstValueFrom(this.http.post(`/api/v1/group-loans/${id}/disburse`, { method: 'MIXED', reference: null }));
+      this.openGroup(id); this.loadGroups();
+      Swal.fire('Desembolso registrado', 'Cada integrante quedó registrado con su medio de entrega.', 'success');
+    } catch (error: any) {
+      Swal.fire('No se pudo desembolsar', error?.error?.message || 'Revisa los medios seleccionados e intenta nuevamente.', 'error');
+    }
   }
   async choosePaymentDetails(title: string) {
     const result = await Swal.fire({ title, html: '<select id="group-payment-method" class="swal2-select"><option value="CASH">Efectivo</option><option value="YAPE">Yape</option><option value="PLIN">Plin</option><option value="TRANSFER">Transferencia bancaria</option></select><label style="display:block;text-align:left;margin:12px 20px 4px;font-weight:700">Fecha en que recibiste</label><input id="group-payment-date" class="swal2-input" type="date" value="' + new Date().toISOString().slice(0, 10) + '">', showCancelButton: true, confirmButtonText: 'Registrar pago', cancelButtonText: 'Cancelar', confirmButtonColor: '#327986', preConfirm: () => ({ method: (document.getElementById('group-payment-method') as HTMLSelectElement).value, paidAt: (document.getElementById('group-payment-date') as HTMLInputElement).value }) });
