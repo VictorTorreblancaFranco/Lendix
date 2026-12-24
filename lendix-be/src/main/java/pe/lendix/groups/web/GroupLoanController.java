@@ -290,35 +290,36 @@ public class GroupLoanController {
 
         float y = 670;
         y = section(out, "1. IDENTIFICACION DEL PRESTATARIO", y, left, width);
-        text(out, "Nombre completo: " + clean(member.get("full_name")), left + 12, y, 10, false);
-        text(out, "DNI: " + clean(member.get("dni")), left + 330, y, 10, false); y -= 19;
-        text(out, "Domicilio declarado: " + clean(member.get("address")), left + 12, y, 10, false); y -= 19;
-        text(out, "Telefono: " + clean(member.get("phone")), left + 12, y, 10, false);
-        text(out, "Grupo: " + clean(group.get("name")) + "  ·  Codigo: " + clean(group.get("code")), left + 190, y, 10, false); y -= 27;
+        text(out, "Nombre completo: " + clean(member.get("full_name")), left + 12, y, 9, false);
+        text(out, "DNI: " + clean(member.get("dni")), left + 330, y, 9, false); y -= 16;
+        text(out, "Domicilio declarado: " + clean(member.get("address")), left + 12, y, 9, false); y -= 16;
+        text(out, "Telefono: " + clean(member.get("phone")), left + 12, y, 9, false);
+        text(out, "Grupo: " + clean(group.get("name")) + "  ·  Codigo: " + clean(group.get("code")), left + 190, y, 9, false); y -= 22;
 
         y = section(out, "2. CONDICIONES DEL PRESTAMO", y, left, width);
-        text(out, "Monto recibido: S/ " + clean(member.get("amount")), left + 12, y, 10, false);
-        text(out, "Cuota semanal: S/ " + clean(member.get("weekly_due")), left + 190, y, 10, false);
-        text(out, "Plazo: " + clean(group.get("term_count")) + " cuotas", left + 370, y, 10, false); y -= 19;
-        text(out, "Frecuencia: semanal, cada 7 dias", left + 12, y, 10, false);
-        text(out, "Primera fecha de vencimiento: " + datePlusWeek(group.get("start_date")), left + 190, y, 10, false); y -= 19;
-        text(out, "Mora por atraso: 1-3 dias S/ " + clean(group.get("late_fee_1_3")) + "  ·  4-5 dias S/ " + clean(group.get("late_fee_4_5")) + "  ·  6+ dias S/ " + clean(group.get("late_fee_6_plus")), left + 12, y, 9, false); y -= 27;
+        text(out, "Monto recibido: S/ " + clean(member.get("amount")), left + 12, y, 9, false);
+        text(out, "Cuota semanal: S/ " + clean(member.get("weekly_due")), left + 190, y, 9, false);
+        text(out, "Plazo: " + clean(group.get("term_count")) + " cuotas", left + 370, y, 9, false); y -= 16;
+        text(out, "Frecuencia: semanal, cada 7 dias", left + 12, y, 9, false);
+        text(out, "Primer vencimiento: " + datePlusWeek(group.get("start_date")), left + 190, y, 9, false); y -= 16;
+        text(out, "Mora: 1-3 S/ " + clean(group.get("late_fee_1_3")) + " · 4-5 S/ " + clean(group.get("late_fee_4_5")) + " · 6+ S/ " + clean(group.get("late_fee_6_plus")), left + 12, y, 8, false); y -= 22;
 
         y = section(out, "3. DECLARACION Y DESTINO", y, left, width);
-        y = paragraph(out, "Yo, " + clean(member.get("full_name")) + ", identificado(a) con DNI " + clean(member.get("dni")) + ", declaro haber recibido de Lendix el monto de S/ " + clean(member.get("amount")) + " para atender una necesidad personal y me obligo a devolverlo en " + clean(group.get("term_count")) + " cuotas semanales de S/ " + clean(member.get("weekly_due")) + ". Declaro que los datos consignados son verdaderos y que he recibido una explicacion clara de las condiciones del prestamo.", left + 12, y, width - 24, 9, 13); y -= 8;
+        y = paragraph(out, "Yo, " + clean(member.get("full_name")) + ", DNI " + clean(member.get("dni")) + ", declaro recibir de Lendix S/ " + clean(member.get("amount")) + " para una necesidad personal y me obligo a devolverlo en " + clean(group.get("term_count")) + " cuotas semanales de S/ " + clean(member.get("weekly_due")) + ". Declaro que la informacion y condiciones fueron explicadas y son correctas.", left + 12, y, width - 24, 8, 10); y -= 5;
 
         y = section(out, "4. OBLIGACIONES DEL PRESTATARIO", y, left, width);
-        y = paragraph(out, "a) Pagar cada cuota completa en la fecha de vencimiento indicada por el grupo.  b) Informar oportunamente cualquier dificultad que pueda afectar el pago.  c) Mantener actualizados mi domicilio y telefono.  d) Cumplir el cronograma hasta cancelar totalmente el capital y los cargos que correspondan.", left + 12, y, width - 24, 9, 13); y -= 8;
+        y = paragraph(out, "a) Pagar cada cuota en la fecha indicada.  b) Informar cualquier dificultad de pago.  c) Mantener actualizado mi domicilio y telefono.  d) Cumplir el cronograma hasta cancelar la deuda y los cargos aplicables.", left + 12, y, width - 24, 8, 10); y -= 5;
 
         y = section(out, "5. GARANTIA SOLIDARIA DEL GRUPO", y, left, width);
-        y = paragraph(out, "Por tratarse de un prestamo grupal con garantia solidaria, acepto que, si una persona integrante no paga su cuota semanal, contribuire junto con las demas personas integrantes a completar la cuota grupal correspondiente. Si una persona se ausenta, desaparece o deja de pagar antes de finalizar el cronograma, mantendre mi compromiso de apoyo solidario hasta que la obligacion del grupo quede completamente cancelada, sin que ello elimine la responsabilidad individual de quien incumplio.", left + 12, y, width - 24, 9, 13); y -= 8;
+        y = paragraph(out, "Acepto la garantia solidaria: si una persona no paga, contribuire con el grupo a completar la cuota correspondiente. Si se ausenta o deja de pagar, mantendre este apoyo hasta cancelar la obligacion grupal, sin eliminar la responsabilidad individual del incumplido.", left + 12, y, width - 24, 8, 10); y -= 5;
 
         y = section(out, "6. INCUMPLIMIENTO Y MORA", y, left, width);
-        y = paragraph(out, "El pago posterior a la fecha de vencimiento puede generar la mora indicada en este documento. La mora se calcula segun los dias de atraso y se registra junto con el pago. El incumplimiento reiterado faculta al administrador a dejar constancia de la deuda, exigir la regularizacion del grupo y aplicar los mecanismos de cobranza acordados, respetando la normativa aplicable.", left + 12, y, width - 24, 9, 13); y -= 8;
+        y = paragraph(out, "El pago posterior al vencimiento puede generar la mora indicada. El incumplimiento se registrara y podra requerir la regularizacion del grupo mediante los mecanismos acordados y la normativa aplicable.", left + 12, y, width - 24, 8, 10); y -= 5;
 
         y = section(out, "7. ACEPTACION", y, left, width);
-        y = paragraph(out, "Leido el presente contrato, declaro comprender su contenido, las fechas, importes, mora y alcance de la garantia solidaria. Lo suscribo voluntariamente en señal de conformidad. Este documento corresponde exclusivamente a la persona prestataria identificada arriba; no requiere la firma de los demas integrantes en esta hoja.", left + 12, y, width - 24, 9, 13);
+        y = paragraph(out, "Declaro comprender las fechas, importes, mora y garantia solidaria. Firmo voluntariamente. Este contrato corresponde solo a la persona prestataria identificada arriba y no requiere la firma de otros integrantes.", left + 12, y, width - 24, 8, 10);
 
+        // Reserve a fixed, clean signature area at the bottom of every page.
         float signY = 105;
         out.setStrokingColor(new Color(120, 140, 145)); out.setLineWidth(.6f);
         out.moveTo(left + 18, signY); out.lineTo(left + 230, signY); out.stroke();
@@ -332,8 +333,8 @@ public class GroupLoanController {
         text(out, "Modelo individual de prestamo grupal · Conservar una copia firmada", left, 42, 8, false);
     }
     private static float section(PDPageContentStream out, String title, float y, float x, float width) throws Exception {
-        out.setNonStrokingColor(new Color(235, 245, 244)); out.addRect(x, y - 4, width, 19); out.fill();
-        out.setNonStrokingColor(new Color(18, 52, 66)); text(out, title, x + 10, y + 2, 9, true); return y - 29;
+        out.setNonStrokingColor(new Color(235, 245, 244)); out.addRect(x, y - 3, width, 16); out.fill();
+        out.setNonStrokingColor(new Color(18, 52, 66)); text(out, title, x + 10, y + 1, 8, true); return y - 23;
     }
     private static float paragraph(PDPageContentStream out, String value, float x, float y, float width, int size, float leading) throws Exception {
         for (String line : wrap(clean(value), Math.max(45, (int) (width / (size * .52f))))) { text(out, line, x, y, size, false); y -= leading; }
