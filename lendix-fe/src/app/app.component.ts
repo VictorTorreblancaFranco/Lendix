@@ -2109,7 +2109,7 @@ export class AppComponent {
       error: (e) => {
         this.savingLoan.set(false);
         const message =
-          e?.error?.message ||
+          this.apiErrorMessage(e) ||
           "No se pudo conectar con la base de datos. Intenta nuevamente.";
         this.loanError.set(message);
         LENDIX_ALERT.fire("No se pudo crear", message, "error");
