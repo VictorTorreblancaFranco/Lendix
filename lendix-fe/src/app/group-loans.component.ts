@@ -101,7 +101,7 @@ export class GroupLoansComponent {
   openGroup(id: string) { this.showMemberDetails.set(false); this.http.get<any>(`/api/v1/group-loans/${id}`).subscribe({ next: detail => { this.selected.set(detail); this.activeMemberId = detail.members?.[0]?.member?.id || null; } }); }
   toggleDocument(member: any, field: string, event: Event) { const checked = (event.target as HTMLInputElement).checked; const payload = { dniCopyReceived: field === 'dni' ? checked : !!member.dni_copy_received, utilityCopyReceived: field === 'utility' ? checked : !!member.utility_copy_received, contractSigned: field === 'signed' ? checked : !!member.contract_signed }; this.http.patch(`/api/v1/group-loans/${this.selected().group.id}/members/${member.id}/documents`, payload).subscribe({ next: updated => Object.assign(member, updated) }); }
   contractsDownloaded(id: string) { return this.downloadedContractGroups.has(String(id)); }
-  readyForDisbursement() { const groupId = this.selected()?.group?.id; const members = this.selected()?.members || []; return !!groupId && this.contractsDownloaded(groupId) && members.length > 1 && members.every((x: any) => x.member.dni_copy_received && x.member.utility_copy_received && x.member.contract_signed); }
+  readyForDisbursement() { const groupId = this.selected()?.group?.id; const members = this.selected()?.members || []; return !!groupId && this.contractsDownloaded(groupId) && members.length > 1; }
   async disburse(id: string) {
     const result = await Swal.fire({
       title: "Destino del desembolso",
