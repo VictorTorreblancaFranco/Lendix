@@ -13,6 +13,7 @@ import java.util.UUID;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.springframework.core.io.ByteArrayResource;
@@ -181,11 +182,12 @@ public class GroupLoanController {
         LocalDate paidAt = request.paidAt() == null ? LocalDate.now() : request.paidAt();
         String method = request.paymentMethod() == null ? "CASH" : request.paymentMethod().trim().toUpperCase();
         if (!METHODS.contains(method)) return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Medio de pago no válido"));
-        Mono<Map<String, Object>> flow = db.sql("SELECT gi.*,g.late_fee_1_3,g.late_fee_4_5,g.late_fee_6_plus,COALESCE((SELECT MIN(gi2.installment_number) FROM group_installments gi2 JOIN group_members gm2 ON gm2.id=gi2.group_member_id WHERE gm2.group_id=g.id AND gi2.status='PENDING'),g.term_count + 1) AS current_round FROM group_installments gi JOIN group_members gm ON gm.id=gi.group_member_id JOIN group_loans g ON g.id=gm.group_id WHERE g.id=:group AND gm.id=:member AND gi.id=:installment FOR UPDATE")
+        Mono<Map<String, Object>> flow = db.sql("SELECT gi.*,g.status AS group_status,g.late_fee_1_3,g.late_fee_4_5,g.late_fee_6_plus,COALESCE((SELECT MIN(gi2.installment_number) FROM group_installments gi2 JOIN group_members gm2 ON gm2.id=gi2.group_member_id WHERE gm2.group_id=g.id AND gi2.status='PENDING'),g.term_count + 1) AS current_round FROM group_installments gi JOIN group_members gm ON gm.id=gi.group_member_id JOIN group_loans g ON g.id=gm.group_id WHERE g.id=:group AND gm.id=:member AND gi.id=:installment FOR UPDATE")
                 .bind("group", groupId).bind("member", memberId).bind("installment", installmentId).fetch().one()
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuota no encontrada")))
                 .flatMap(row -> {
                     if ("PAID".equals(String.valueOf(row.get("status")))) return Mono.error(new ResponseStatusException(HttpStatus.CONFLICT, "La cuota ya está pagada"));
+                    if ("DRAFT".equals(String.valueOf(row.get("group_status")))) return Mono.error(new ResponseStatusException(HttpStatus.CONFLICT, "Primero debes desembolsar el grupo para activar sus cuotas"));
                     int currentRound = ((Number) row.get("current_round")).intValue();
                     int requestedRound = ((Number) row.get("installment_number")).intValue();
                     if (requestedRound != currentRound) return Mono.error(new ResponseStatusException(HttpStatus.CONFLICT, "La cuota grupal activa es la #" + currentRound + ". Primero deben cerrar esa cuota todos los integrantes."));
@@ -209,9 +211,10 @@ public class GroupLoanController {
         LocalDate paidAt = request == null || request.paidAt() == null ? LocalDate.now() : request.paidAt();
         String method = request == null || blank(request.paymentMethod()) ? "CASH" : request.paymentMethod().trim().toUpperCase();
         if (!METHODS.contains(method)) return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Medio de pago no válido"));
-        Mono<Map<String, Object>> flow = db.sql("SELECT gi.*,g.late_fee_1_3,g.late_fee_4_5,g.late_fee_6_plus FROM group_installments gi JOIN group_members gm ON gm.id=gi.group_member_id JOIN group_loans g ON g.id=gm.group_id WHERE g.id=:group AND gi.status='PENDING' AND gi.installment_number=COALESCE((SELECT MIN(gi2.installment_number) FROM group_installments gi2 JOIN group_members gm2 ON gm2.id=gi2.group_member_id WHERE gm2.group_id=g.id AND gi2.status='PENDING'),g.term_count + 1) ORDER BY gi.due_date,gi.installment_number FOR UPDATE")
+        Mono<Map<String, Object>> flow = db.sql("SELECT gi.*,g.status AS group_status,g.late_fee_1_3,g.late_fee_4_5,g.late_fee_6_plus FROM group_installments gi JOIN group_members gm ON gm.id=gi.group_member_id JOIN group_loans g ON g.id=gm.group_id WHERE g.id=:group AND gi.status='PENDING' AND gi.installment_number=COALESCE((SELECT MIN(gi2.installment_number) FROM group_installments gi2 JOIN group_members gm2 ON gm2.id=gi2.group_member_id WHERE gm2.group_id=g.id AND gi2.status='PENDING'),g.term_count + 1) ORDER BY gi.due_date,gi.installment_number FOR UPDATE")
                 .bind("group", groupId).fetch().all().collectList().flatMap(items -> {
                     if (items.isEmpty()) return Mono.error(new ResponseStatusException(HttpStatus.CONFLICT, "No hay cuotas pendientes en este grupo"));
+                    if ("DRAFT".equals(String.valueOf(items.get(0).get("group_status")))) return Mono.error(new ResponseStatusException(HttpStatus.CONFLICT, "Primero debes desembolsar el grupo para activar sus cuotas"));
                     return Flux.fromIterable(items).concatMap(row -> {
                         LocalDate due = (LocalDate) row.get("due_date");
                         long days = Math.max(0, ChronoUnit.DAYS.between(due, paidAt));
@@ -264,33 +267,83 @@ public class GroupLoanController {
         try (PDDocument document = new PDDocument()) {
             for (Map<String, Object> item : members) {
                 Map<String, Object> member = (Map<String, Object>) item.get("member");
-                PDPage page = new PDPage(); document.addPage(page);
+                PDPage page = new PDPage(PDRectangle.A4); document.addPage(page);
                 try (PDPageContentStream out = new PDPageContentStream(document, page)) {
-                    text(out, "LENDIX · CONTRATO DE GARANTIA SOLIDARIA", 48, 750, 15, true);
-                    text(out, "Grupo: " + clean(group.get("name")) + "   Código: " + clean(group.get("code")), 48, 720, 11, false);
-                    text(out, "Integrante: " + clean(member.get("full_name")), 48, 680, 13, true);
-                    text(out, "DNI: " + clean(member.get("dni")) + "   Teléfono: " + clean(member.get("phone")), 48, 655, 11, false);
-                    text(out, "Dirección: " + clean(member.get("address")), 48, 630, 11, false);
-                    text(out, "Monto entregado: S/ " + clean(member.get("amount")), 48, 590, 11, false);
-                    text(out, "Cuota semanal: S/ " + clean(member.get("weekly_due")) + "   Cuotas: " + clean(group.get("term_count")), 48, 565, 11, false);
-                    text(out, "Las personas integrantes se constituyen como garantes solidarias entre sí", 48, 500, 11, false);
-                    text(out, "y asumen el pago de la cuota pendiente de cualquier integrante del grupo.", 48, 480, 11, false);
-                    text(out, "Integrantes que avalan solidariamente:", 48, 430, 11, true);
-                    int y = 405;
-                    for (Map<String, Object> other : members) {
-                        Map<String, Object> otherMember = (Map<String, Object>) other.get("member");
-                        text(out, "• " + clean(otherMember.get("full_name")) + " · DNI que declara: __________________", 58, y, 9, false);
-                        y -= 19;
-                    }
-                    text(out, "DNI escrito por el integrante: ______________________________", 48, 235, 11, false);
-                    text(out, "Firma del integrante: ______________________________________", 48, 190, 11, false);
-                    text(out, "Firma de los avales: _______________________________________", 48, 145, 11, false);
-                    text(out, "Firma del administrador: ___________________________________", 48, 100, 11, false);
+                    drawIndividualContract(out, group, member);
                 }
             }
             ByteArrayOutputStream bytes = new ByteArrayOutputStream(); document.save(bytes); return bytes.toByteArray();
         }
     }
+    private static void drawIndividualContract(PDPageContentStream out, Map<String, Object> group, Map<String, Object> member) throws Exception {
+        final float left = 42, width = 511;
+        out.setStrokingColor(38, 91, 103);
+        out.setLineWidth(1.2f);
+        out.moveTo(left, 800); out.lineTo(left + width, 800); out.stroke();
+        text(out, "LENDIX", left, 775, 22, true);
+        text(out, "DOCUMENTO PRIVADO", left + 390, 778, 9, true);
+        text(out, "CONTRATO INDIVIDUAL DE PRESTAMO", left, 744, 16, true);
+        text(out, "Y GARANTIA SOLIDARIA", left, 724, 12, true);
+        text(out, "Contrato individual. Solo firma la persona prestataria identificada en este documento.", left, 704, 9, false);
+        out.setStrokingColor(190, 210, 210); out.setLineWidth(.7f); out.moveTo(left, 690); out.lineTo(left + width, 690); out.stroke();
+
+        float y = 670;
+        y = section(out, "1. IDENTIFICACION DEL PRESTATARIO", y, left, width);
+        text(out, "Nombre completo: " + clean(member.get("full_name")), left + 12, y, 10, false);
+        text(out, "DNI: " + clean(member.get("dni")), left + 330, y, 10, false); y -= 19;
+        text(out, "Domicilio declarado: " + clean(member.get("address")), left + 12, y, 10, false); y -= 19;
+        text(out, "Telefono: " + clean(member.get("phone")), left + 12, y, 10, false);
+        text(out, "Grupo: " + clean(group.get("name")) + "  ·  Codigo: " + clean(group.get("code")), left + 190, y, 10, false); y -= 27;
+
+        y = section(out, "2. CONDICIONES DEL PRESTAMO", y, left, width);
+        text(out, "Monto recibido: S/ " + clean(member.get("amount")), left + 12, y, 10, false);
+        text(out, "Cuota semanal: S/ " + clean(member.get("weekly_due")), left + 190, y, 10, false);
+        text(out, "Plazo: " + clean(group.get("term_count")) + " cuotas", left + 370, y, 10, false); y -= 19;
+        text(out, "Frecuencia: semanal, cada 7 dias", left + 12, y, 10, false);
+        text(out, "Primera fecha de vencimiento: " + datePlusWeek(group.get("start_date")), left + 190, y, 10, false); y -= 19;
+        text(out, "Mora por atraso: 1-3 dias S/ " + clean(group.get("late_fee_1_3")) + "  ·  4-5 dias S/ " + clean(group.get("late_fee_4_5")) + "  ·  6+ dias S/ " + clean(group.get("late_fee_6_plus")), left + 12, y, 9, false); y -= 27;
+
+        y = section(out, "3. DECLARACION Y DESTINO", y, left, width);
+        y = paragraph(out, "Yo, " + clean(member.get("full_name")) + ", identificado(a) con DNI " + clean(member.get("dni")) + ", declaro haber recibido de Lendix el monto de S/ " + clean(member.get("amount")) + " para atender una necesidad personal y me obligo a devolverlo en " + clean(group.get("term_count")) + " cuotas semanales de S/ " + clean(member.get("weekly_due")) + ". Declaro que los datos consignados son verdaderos y que he recibido una explicacion clara de las condiciones del prestamo.", left + 12, y, width - 24, 9, 13); y -= 8;
+
+        y = section(out, "4. OBLIGACIONES DEL PRESTATARIO", y, left, width);
+        y = paragraph(out, "a) Pagar cada cuota completa en la fecha de vencimiento indicada por el grupo.  b) Informar oportunamente cualquier dificultad que pueda afectar el pago.  c) Mantener actualizados mi domicilio y telefono.  d) Cumplir el cronograma hasta cancelar totalmente el capital y los cargos que correspondan.", left + 12, y, width - 24, 9, 13); y -= 8;
+
+        y = section(out, "5. GARANTIA SOLIDARIA DEL GRUPO", y, left, width);
+        y = paragraph(out, "Por tratarse de un prestamo grupal con garantia solidaria, acepto que, si una persona integrante no paga su cuota semanal, contribuire junto con las demas personas integrantes a completar la cuota grupal correspondiente. Si una persona se ausenta, desaparece o deja de pagar antes de finalizar el cronograma, mantendre mi compromiso de apoyo solidario hasta que la obligacion del grupo quede completamente cancelada, sin que ello elimine la responsabilidad individual de quien incumplio.", left + 12, y, width - 24, 9, 13); y -= 8;
+
+        y = section(out, "6. INCUMPLIMIENTO Y MORA", y, left, width);
+        y = paragraph(out, "El pago posterior a la fecha de vencimiento puede generar la mora indicada en este documento. La mora se calcula segun los dias de atraso y se registra junto con el pago. El incumplimiento reiterado faculta al administrador a dejar constancia de la deuda, exigir la regularizacion del grupo y aplicar los mecanismos de cobranza acordados, respetando la normativa aplicable.", left + 12, y, width - 24, 9, 13); y -= 8;
+
+        y = section(out, "7. ACEPTACION", y, left, width);
+        y = paragraph(out, "Leido el presente contrato, declaro comprender su contenido, las fechas, importes, mora y alcance de la garantia solidaria. Lo suscribo voluntariamente en señal de conformidad. Este documento corresponde exclusivamente a la persona prestataria identificada arriba; no requiere la firma de los demas integrantes en esta hoja.", left + 12, y, width - 24, 9, 13);
+
+        float signY = 105;
+        out.setStrokingColor(120, 140, 145); out.setLineWidth(.6f);
+        out.moveTo(left + 18, signY); out.lineTo(left + 230, signY); out.stroke();
+        out.moveTo(left + 285, signY); out.lineTo(left + width - 18, signY); out.stroke();
+        text(out, "Firma del prestatario", left + 55, signY - 17, 9, true);
+        text(out, "Firma / constancia del administrador", left + 312, signY - 17, 9, true);
+        text(out, "Nombre: " + clean(member.get("full_name")), left + 18, signY - 34, 8, false);
+        text(out, "Lendix · Administracion", left + 285, signY - 34, 8, false);
+        text(out, "DNI: " + clean(member.get("dni")), left + 18, signY - 49, 8, false);
+        text(out, "Fecha de firma: ____________________", left + 285, signY - 49, 8, false);
+        text(out, "Modelo individual de prestamo grupal · Conservar una copia firmada", left, 42, 8, false);
+    }
+    private static float section(PDPageContentStream out, String title, float y, float x, float width) throws Exception {
+        out.setNonStrokingColor(235, 245, 244); out.addRect(x, y - 4, width, 19); out.fill();
+        out.setNonStrokingColor(18, 52, 66); text(out, title, x + 10, y + 2, 9, true); return y - 29;
+    }
+    private static float paragraph(PDPageContentStream out, String value, float x, float y, float width, int size, float leading) throws Exception {
+        for (String line : wrap(clean(value), Math.max(45, (int) (width / (size * .52f))))) { text(out, line, x, y, size, false); y -= leading; }
+        return y;
+    }
+    private static List<String> wrap(String value, int maxChars) {
+        List<String> lines = new ArrayList<>(); StringBuilder line = new StringBuilder();
+        for (String word : value.split("\\s+")) { if (line.length() + word.length() + 1 > maxChars && line.length() > 0) { lines.add(line.toString()); line.setLength(0); } if (line.length() > 0) line.append(' '); line.append(word); }
+        if (line.length() > 0) lines.add(line.toString()); return lines;
+    }
+    private static String datePlusWeek(Object value) { try { return String.valueOf(LocalDate.parse(String.valueOf(value)).plusWeeks(1)); } catch (Exception ignored) { return String.valueOf(value == null ? "" : value); } }
     private static void text(PDPageContentStream out, String value, float x, float y, int size, boolean bold) throws Exception { out.beginText(); out.setFont(new PDType1Font(bold ? Standard14Fonts.FontName.HELVETICA_BOLD : Standard14Fonts.FontName.HELVETICA), size); out.newLineAtOffset(x, y); out.showText(clean(value)); out.endText(); }
     private static String clean(Object value) { return String.valueOf(value == null ? "" : value).replaceAll("[^\\x20-\\x7E]", " "); }
 
