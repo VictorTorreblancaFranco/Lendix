@@ -42,6 +42,19 @@ public class BankLoanController {
                 + "FROM bank_loans l ORDER BY l.created_at DESC").fetch().all();
     }
 
+    @GetMapping("/summary")
+    public Mono<Map<String, Object>> summary() {
+        return db.sql("SELECT COUNT(l.id) AS active_loans, COALESCE(SUM(l.principal),0) AS total_borrowed, "
+                        + "COALESCE(SUM(s.total_scheduled),0) AS total_to_repay, "
+                        + "COALESCE(SUM(s.total_paid),0) AS total_paid, COALESCE(SUM(s.total_pending),0) AS total_pending, "
+                        + "COALESCE(SUM(s.total_scheduled),0)-COALESCE(SUM(l.principal),0) AS estimated_interest "
+                        + "FROM bank_loans l LEFT JOIN (SELECT bank_loan_id, SUM(amount_due) AS total_scheduled, "
+                        + "SUM(CASE WHEN status='PAID' THEN amount_due ELSE 0 END) AS total_paid, "
+                        + "SUM(CASE WHEN status<>'PAID' THEN amount_due ELSE 0 END) AS total_pending "
+                        + "FROM bank_loan_installments GROUP BY bank_loan_id) s ON s.bank_loan_id=l.id")
+                .fetch().one();
+    }
+
     @GetMapping("/{id}/installments")
     public Flux<Map<String, Object>> installments(@PathVariable UUID id) {
         return db.sql("SELECT id,bank_loan_id,installment_number,due_date,amount_due,status,paid_at "

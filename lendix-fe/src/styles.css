@@ -234,6 +234,18 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.content::-webkit-scrollbar,.tab
 
 /* Bank obligations: clearer hierarchy, progress at a glance, and contained schedule scrolling. */
 .bank-loan-module{gap:16px!important}
+.bank-loan-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.bank-kpi-card{display:flex;align-items:flex-start;gap:11px;min-width:0;background:#fff;border:1px solid #e1ecea;border-radius:16px;padding:15px 14px;box-shadow:0 8px 24px rgba(34,29,78,.05)}
+.bank-kpi-card>div{min-width:0;display:grid;gap:4px}
+.bank-kpi-card small{color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.04em;white-space:nowrap}
+.bank-kpi-card strong{font:800 18px 'Plus Jakarta Sans';color:var(--ink);white-space:nowrap}
+.bank-kpi-card p{margin:0;color:var(--muted);font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bank-kpi-icon{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:10px;font-weight:800;font-size:16px}
+.bank-kpi-icon.green{background:#e9fbf4;color:#168e68}.bank-kpi-icon.purple{background:#eeeaff;color:#6046cf}.bank-kpi-icon.orange{background:#fff2e3;color:#b87516}.bank-kpi-icon.blue{background:#e8f3ff;color:#2875b7}.bank-kpi-icon.red{background:#ffebee;color:#c64553}
+.bank-kpi-card-wide{background:#f8fcfb;border-color:#cfe8e2}
+@media(max-width:1180px){.bank-loan-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.bank-loan-kpis{grid-template-columns:1fr 1fr;gap:10px}.bank-kpi-card{padding:13px 11px}.bank-kpi-card strong{font-size:16px}.bank-kpi-card p{white-space:normal}}
+@media(max-width:480px){.bank-loan-kpis{grid-template-columns:1fr}.bank-kpi-card-wide{grid-column:auto}}
 .bank-loan-page-heading{margin-bottom:2px}
 .bank-loan-overview,.bank-loan-detail{padding:22px 24px!important}
 .bank-loan-section-head,.bank-loan-detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}
