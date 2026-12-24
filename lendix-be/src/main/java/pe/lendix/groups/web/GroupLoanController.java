@@ -302,7 +302,7 @@ public class GroupLoanController {
         text(out, "Plazo: " + clean(group.get("term_count")) + " cuotas", left + 370, y, 9, false); y -= 16;
         text(out, "Frecuencia: semanal, cada 7 dias", left + 12, y, 9, false);
         text(out, "Primer vencimiento: " + datePlusWeek(group.get("start_date")), left + 190, y, 9, false); y -= 16;
-        text(out, "Mora: 1-3 S/ " + clean(group.get("late_fee_1_3")) + " · 4-5 S/ " + clean(group.get("late_fee_4_5")) + " · 6+ S/ " + clean(group.get("late_fee_6_plus")), left + 12, y, 8, false); y -= 22;
+        text(out, "Mora por dias: 1-3 dias S/ " + clean(group.get("late_fee_1_3")) + " · 4-5 dias S/ " + clean(group.get("late_fee_4_5")) + " · 6+ dias S/ " + clean(group.get("late_fee_6_plus")), left + 12, y, 8, false); y -= 22;
 
         y = section(out, "3. DECLARACION Y DESTINO", y, left, width);
         y = paragraph(out, "Yo, " + clean(member.get("full_name")) + ", DNI " + clean(member.get("dni")) + ", declaro recibir de Lendix S/ " + clean(member.get("amount")) + " para una necesidad personal y me obligo a devolverlo en " + clean(group.get("term_count")) + " cuotas semanales de S/ " + clean(member.get("weekly_due")) + ". Declaro que la informacion y condiciones fueron explicadas y son correctas.", left + 12, y, width - 24, 8, 10); y -= 5;
