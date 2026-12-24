@@ -216,7 +216,7 @@ const LENDIX_ALERT = Swal.mixin({
                   <i class="red">!</i
                   ><span
                     >Dinero estimado en banca<strong>{{ bankBalance() }}</strong
-                    ><em>Capital total − prestado + cobrado</em></span
+                    ><em>Capital inicial + cobros − desembolsos − pagos bancarios</em></span
                   >
                 </article>
                 <article>
