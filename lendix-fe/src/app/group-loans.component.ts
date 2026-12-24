@@ -117,15 +117,23 @@ export class GroupLoansComponent {
     });
     if (!result.isConfirmed) return;
     try {
+      const methods = result.value?.methods || [];
+      if (methods.length !== members.length) throw new Error('No se pudieron leer todos los medios seleccionados. Vuelve a abrir el formulario.');
       for (let index = 0; index < members.length; index++) {
-        const method = result.value.methods[index];
-        await firstValueFrom(this.http.patch(`/api/v1/group-loans/${id}/members/${members[index].member.id}/disbursement`, { method, reference: null }));
+        const method = methods[index];
+        try {
+          await firstValueFrom(this.http.patch(`/api/v1/group-loans/${id}/members/${members[index].member.id}/disbursement`, { method, reference: null }));
+        } catch (error: any) {
+          const detail = typeof error?.error === 'string' ? error.error : error?.error?.message || error?.message;
+          throw new Error(`${members[index].member.full_name}: ${detail || 'medio de desembolso rechazado'}`);
+        }
       }
       await firstValueFrom(this.http.post(`/api/v1/group-loans/${id}/disburse`, { method: 'MIXED', reference: null }));
       this.openGroup(id); this.loadGroups();
       Swal.fire('Desembolso registrado', 'Cada integrante quedó registrado con su medio de entrega.', 'success');
     } catch (error: any) {
-      Swal.fire('No se pudo desembolsar', error?.error?.message || 'Revisa los medios seleccionados e intenta nuevamente.', 'error');
+      const detail = typeof error?.error === 'string' ? error.error : error?.error?.message || error?.message;
+      Swal.fire('No se pudo desembolsar', detail || 'Revisa los medios seleccionados e intenta nuevamente.', 'error');
     }
   }
   async choosePaymentDetails(title: string) {
