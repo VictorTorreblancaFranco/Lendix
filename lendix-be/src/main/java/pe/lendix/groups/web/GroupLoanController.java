@@ -17,6 +17,7 @@ import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -270,13 +271,13 @@ public class GroupLoanController {
                 Map<String, Object> member = (Map<String, Object>) item.get("member");
                 PDPage page = new PDPage(PDRectangle.A4); document.addPage(page);
                 try (PDPageContentStream out = new PDPageContentStream(document, page)) {
-                    drawIndividualContract(out, group, member);
+                    drawIndividualContract(document, out, group, member);
                 }
             }
             ByteArrayOutputStream bytes = new ByteArrayOutputStream(); document.save(bytes); return bytes.toByteArray();
         }
     }
-    private static void drawIndividualContract(PDPageContentStream out, Map<String, Object> group, Map<String, Object> member) throws Exception {
+    private static void drawIndividualContract(PDDocument document, PDPageContentStream out, Map<String, Object> group, Map<String, Object> member) throws Exception {
         final float left = 42, width = 511;
         out.setStrokingColor(new Color(38, 91, 103));
         out.setLineWidth(1.2f);
@@ -325,7 +326,10 @@ public class GroupLoanController {
         out.moveTo(left + 18, signY); out.lineTo(left + 230, signY); out.stroke();
         out.moveTo(left + 285, signY); out.lineTo(left + width - 18, signY); out.stroke();
         text(out, "Firma del prestatario", left + 55, signY - 17, 9, true);
-        text(out, "Firma / constancia del administrador", left + 312, signY - 17, 9, true);
+        PDImageXObject adminSignature = PDImageXObject.createFromByteArray(document,
+                GroupLoanController.class.getResourceAsStream("/admin-signature.png").readAllBytes(), "admin-signature");
+        out.drawImage(adminSignature, left + 325, signY + 4, 125, 52);
+        text(out, "Firma del administrador", left + 330, signY - 17, 9, true);
         text(out, "Nombre: " + clean(member.get("full_name")), left + 18, signY - 34, 8, false);
         text(out, "Lendix · Administracion", left + 285, signY - 34, 8, false);
         text(out, "DNI: " + clean(member.get("dni")), left + 18, signY - 49, 8, false);
