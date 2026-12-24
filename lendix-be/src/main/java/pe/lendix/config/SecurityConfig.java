@@ -10,7 +10,7 @@ import org.springframework.security.web.server.context.ServerSecurityContextRepo
 import org.springframework.security.web.server.context.WebSessionServerSecurityContextRepository;
 import org.springframework.web.server.session.CookieWebSessionIdResolver;
 import org.springframework.web.server.session.WebSessionIdResolver;
-import org.springframework.security.web.server.csrf.CookieServerCsrfTokenRepository;
+import org.springframework.security.web.server.csrf.WebSessionServerCsrfTokenRepository;
 import org.springframework.security.web.server.csrf.CsrfWebFilter;
 import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
 import org.springframework.security.config.Customizer;
@@ -54,10 +54,8 @@ public class SecurityConfig {
 
     @Bean
     SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
-        var csrfCookies = CookieServerCsrfTokenRepository.withHttpOnlyFalse();
-        csrfCookies.setCookieCustomizer(cookie -> cookie.secure(secureCookies).sameSite("Lax").path("/"));
         return http
-                .csrf(csrf -> csrf.csrfTokenRepository(csrfCookies)
+                .csrf(csrf -> csrf.csrfTokenRepository(new WebSessionServerCsrfTokenRepository())
                         .requireCsrfProtectionMatcher(exchange -> CsrfWebFilter.DEFAULT_CSRF_MATCHER.matches(exchange)
                                 .flatMap(defaultResult -> ServerWebExchangeMatchers.pathMatchers("/api/v1/auth/login")
                                         .matches(exchange)
