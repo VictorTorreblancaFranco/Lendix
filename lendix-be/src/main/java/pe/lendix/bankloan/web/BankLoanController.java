@@ -76,6 +76,7 @@ public class BankLoanController {
                     "El avance debe estar entre 0 y el total de cuotas"));
         }
         LocalDate start = request.startDate() == null ? LocalDate.now() : request.startDate();
+        LocalDate firstDue = request.firstDueDate() == null ? start.plusMonths(1) : request.firstDueDate();
         BigDecimal base = request.installmentAmount() == null
                 ? request.principal().divide(BigDecimal.valueOf(request.installmentCount()), 2, java.math.RoundingMode.DOWN)
                 : request.installmentAmount();
@@ -93,7 +94,7 @@ public class BankLoanController {
                                 + "VALUES(:loan,:number,:due,:amount)")
                                 .bind("loan", loan.get("id"))
                                 .bind("number", number)
-                                .bind("due", start.plusMonths(number))
+                                .bind("due", firstDue.plusMonths(number - 1))
                                 .bind("amount", number == request.installmentCount() ? base.add(remainder) : base)
                                 .fetch().rowsUpdated())
                         .then(paidInstallments == 0 ? Mono.just(loan) :
@@ -121,6 +122,7 @@ public class BankLoanController {
                                 "No puedes cambiar el número de cuotas después de registrar pagos"));
                     }
                     LocalDate start = request.startDate() == null ? (LocalDate) current.get("start_date") : request.startDate();
+                    LocalDate firstDue = request.firstDueDate() == null ? start.plusMonths(1) : request.firstDueDate();
                     return db.sql("UPDATE bank_loans SET lender_name=:name,principal=:principal,installment_count=:count,start_date=:start,updated_at=now() WHERE id=:id RETURNING *")
                             .bind("name", request.lenderName().trim()).bind("principal", request.principal())
                             .bind("count", request.installmentCount()).bind("start", start).bind("id", id).fetch().one()
@@ -128,11 +130,11 @@ public class BankLoanController {
                                 if (request.installmentCount() != currentCount) {
                                     return db.sql("DELETE FROM bank_loan_installments WHERE bank_loan_id=:id").bind("id", id).fetch().rowsUpdated()
                                             .thenMany(Flux.range(1, request.installmentCount()).concatMap(number -> db.sql("INSERT INTO bank_loan_installments(bank_loan_id,installment_number,due_date,amount_due) VALUES(:loan,:number,:due,:amount)")
-                                                    .bind("loan", id).bind("number", number).bind("due", start.plusMonths(number)).bind("amount", request.installmentAmount()).fetch().rowsUpdated()))
+                                                    .bind("loan", id).bind("number", number).bind("due", firstDue.plusMonths(number - 1)).bind("amount", request.installmentAmount()).fetch().rowsUpdated()))
                                             .then(Mono.just(updated));
                                 }
-                                return db.sql("UPDATE bank_loan_installments SET due_date=:due_base + (installment_number * interval '1 month'),amount_due=:amount WHERE bank_loan_id=:loan AND status<>'PAID'")
-                                        .bind("due_base", start).bind("amount", request.installmentAmount()).bind("loan", id).fetch().rowsUpdated()
+                                return db.sql("UPDATE bank_loan_installments SET due_date=:due_base + ((installment_number - 1) * interval '1 month'),amount_due=:amount WHERE bank_loan_id=:loan AND status<>'PAID'")
+                                        .bind("due_base", firstDue).bind("amount", request.installmentAmount()).bind("loan", id).fetch().rowsUpdated()
                                         .thenReturn(updated);
                             });
                 }));
@@ -174,10 +176,10 @@ public class BankLoanController {
     public record CreateBankLoanRequest(@NotBlank String lenderName, @NotNull @Positive BigDecimal principal,
                                         @NotNull @Positive Integer installmentCount, @Positive BigDecimal installmentAmount,
                                         Integer paidInstallments,
-                                        LocalDate startDate) {}
+                                        LocalDate startDate, LocalDate firstDueDate) {}
     public record UpdateBankLoanRequest(@NotBlank String lenderName, @NotNull @Positive BigDecimal principal,
                                         @NotNull @Positive Integer installmentCount, @NotNull @Positive BigDecimal installmentAmount,
-                                        LocalDate startDate) {}
+                                        LocalDate startDate, LocalDate firstDueDate) {}
     public record UpdateInstallmentRequest(@NotNull LocalDate dueDate) {}
     public record PayInstallmentRequest(LocalDate paidAt) {}
 }
