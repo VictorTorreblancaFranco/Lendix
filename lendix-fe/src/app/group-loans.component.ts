@@ -106,7 +106,7 @@ export class GroupLoansComponent {
   readyForDisbursement() { const groupId = this.selected()?.group?.id; const members = this.selected()?.members || []; return !!groupId && this.contractsDownloaded(groupId) && members.length > 1; }
   async disburse(id: string) {
     const members = this.selected()?.members || [];
-    const bankOptions = '<option value="INTERBANK">Interbank</option><option value="BCP">BCP</option><option value="BBVA">BBVA</option><option value="BANCO_FALABELLA">Banco Falabella</option><option value="SCOTIABANK">Scotiabank</option><option value="BANBIF">BanBif</option><option value="MIBANCO">Mibanco</option><option value="CAJA_HUANCAYO">Caja Huancayo</option><option value="CAJA_ICA">Caja Ica</option><option value="CAJA_AREQUIPA">Caja Arequipa</option>';
+    const bankOptions = '<option value="INTERBANK">Interbank</option><option value="BCP">BCP</option><option value="BBVA">BBVA</option><option value="BANCO_FALABELLA">Banco Falabella</option><option value="SCOTIABANK">Scotiabank</option><option value="BIM">Bim</option>';
     const rows = members.map((item: any, index: number) => `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center;text-align:left;margin:10px 0;padding:10px;border:1px solid #dcebe8;border-radius:10px"><b>${item.member.full_name}</b><select id="member-disbursement-${index}" class="swal2-select" style="margin:0;width:100%"><option value="CASH">Efectivo</option><option value="YAPE">Yape</option><option value="PLIN">Plin</option>${bankOptions}</select></div>`).join('');
     const result = await Swal.fire({
       title: "Desembolso por persona",
