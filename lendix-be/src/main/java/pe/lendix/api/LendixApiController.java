@@ -464,13 +464,15 @@ public class LendixApiController {
                    COALESCE((SELECT SUM(gp.amount) FROM group_payments gp),0) -
                    COALESCE((SELECT SUM(l.principal) FROM loans l WHERE l.status <> 'CANCELLED'),0) -
                    COALESCE((SELECT SUM(gm.amount) FROM group_members gm JOIN group_loans gl ON gl.id=gm.group_id WHERE gl.status IN ('DISBURSED','CLOSED')),0) -
-                   COALESCE((SELECT SUM(i.amount_due) FROM bank_loan_installments i WHERE i.status='PAID'),0) AS available_capital,
+                   COALESCE((SELECT SUM(i.amount_due) FROM bank_loan_installments i WHERE i.status='PAID'),0) +
+                   - COALESCE((SELECT SUM(amount) FROM cash_movements WHERE movement_type='OUTFLOW' AND source='LOAN_DELETION_PRESERVE_CASH'),0) AS available_capital,
                    COALESCE((SELECT total_capital FROM capital_settings WHERE id=TRUE),10000) +
                    COALESCE((SELECT SUM(p.amount) FROM payments p),0) +
                    COALESCE((SELECT SUM(gp.amount) FROM group_payments gp),0) -
                    COALESCE((SELECT SUM(l.principal) FROM loans l WHERE l.status <> 'CANCELLED'),0) -
                    COALESCE((SELECT SUM(gm.amount) FROM group_members gm JOIN group_loans gl ON gl.id=gm.group_id WHERE gl.status IN ('DISBURSED','CLOSED')),0) -
-                   COALESCE((SELECT SUM(i.amount_due) FROM bank_loan_installments i WHERE i.status='PAID'),0) AS bank_balance,
+                   COALESCE((SELECT SUM(i.amount_due) FROM bank_loan_installments i WHERE i.status='PAID'),0) +
+                   - COALESCE((SELECT SUM(amount) FROM cash_movements WHERE movement_type='OUTFLOW' AND source='LOAN_DELETION_PRESERVE_CASH'),0) AS bank_balance,
                    COALESCE((SELECT SUM(amount_due) FROM bank_loan_installments WHERE status='PAID'),0) AS bank_loan_paid,
                    COALESCE((SELECT SUM(amount_due) FROM bank_loan_installments WHERE status='PENDING'),0) AS bank_loan_pending,
                    (SELECT COUNT(*) FROM loans WHERE status='OVERDUE') AS overdue_loans
