@@ -230,7 +230,7 @@ const LENDIX_ALERT = Swal.mixin({
                   <i class="purple">∑</i
                   ><span
                     >Intereses proyectados<strong>{{ projectedProfit() }}</strong
-                    ><em>Intereses pendientes de cobrar</em></span
+                    ><em>Estimación total de la cartera activa</em></span
                   >
                 </article>
                 <article>
