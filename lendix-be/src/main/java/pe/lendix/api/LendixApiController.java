@@ -455,6 +455,7 @@ public class LendixApiController {
                          COALESCE(SUM(principal) FILTER (WHERE status <> 'CANCELLED'),0) AS all_principal,
                          COALESCE(SUM(total_due - principal) FILTER (WHERE status IN ('ACTIVE','OVERDUE')),0) AS projected_profit,
                          COALESCE(SUM(outstanding_principal) FILTER (WHERE status IN ('ACTIVE','OVERDUE')),0) AS outstanding,
+                         COUNT(*) FILTER (WHERE status IN ('ACTIVE','OVERDUE')) AS active_loans,
                          COUNT(*) FILTER (WHERE status='OVERDUE') AS overdue_loans
                      FROM loans
                  ),
@@ -463,6 +464,7 @@ public class LendixApiController {
                          COALESCE(SUM(amount) FILTER (WHERE reversed_at IS NULL),0) AS collected,
                          COALESCE(SUM(principal_paid) FILTER (WHERE reversed_at IS NULL),0) AS principal_collected,
                          COALESCE(SUM(interest_paid) FILTER (WHERE reversed_at IS NULL),0) AS interest_collected,
+                         COALESCE(SUM(amount) FILTER (WHERE reversed_at IS NULL AND paid_at >= date_trunc('month',CURRENT_DATE)::date),0) AS collected_this_month,
                          COUNT(*) FILTER (WHERE reversed_at IS NULL) AS payment_count
                      FROM payments
                  ),
@@ -487,6 +489,7 @@ public class LendixApiController {
                  group_payment_totals AS (
                      SELECT
                          COALESCE(SUM(gp.amount) FILTER (WHERE gl.status IN ('DISBURSED','CLOSED')),0) AS collected,
+                         COALESCE(SUM(gp.amount) FILTER (WHERE gl.status IN ('DISBURSED','CLOSED') AND gp.paid_at >= date_trunc('month',CURRENT_DATE)::date),0) AS collected_this_month,
                          COUNT(*) FILTER (WHERE gl.status IN ('DISBURSED','CLOSED')) AS payment_count,
                          COALESCE(SUM(gp.amount),0) AS all_collected
                      FROM group_payments gp
@@ -503,18 +506,43 @@ public class LendixApiController {
                  cash_adjustments AS (
                      SELECT COALESCE(SUM(amount) FILTER (WHERE movement_type='OUTFLOW' AND source='LOAN_DELETION_PRESERVE_CASH'),0) AS phantom_outflow
                      FROM cash_movements
+                 ),
+                 installment_totals AS (
+                     SELECT
+                         COALESCE(SUM(GREATEST(i.amount_due-i.amount_paid,0)) FILTER (WHERE i.status <> 'PAID' AND i.due_date < CURRENT_DATE),0) AS overdue_amount,
+                         COALESCE(SUM(GREATEST(i.amount_due-i.amount_paid,0)) FILTER (WHERE i.status <> 'PAID' AND i.due_date = CURRENT_DATE),0) AS due_today,
+                         COALESCE(SUM(GREATEST(i.amount_due-i.amount_paid,0)) FILTER (WHERE i.status <> 'PAID' AND i.due_date = CURRENT_DATE + 1),0) AS due_tomorrow
+                     FROM installments i JOIN loans l ON l.id=i.loan_id
+                     WHERE l.status IN ('ACTIVE','OVERDUE')
+                 ),
+                 group_installment_totals AS (
+                     SELECT
+                         COALESCE(SUM(GREATEST(gi.amount_due-gi.amount_paid,0)) FILTER (WHERE gi.status <> 'PAID' AND gi.due_date < CURRENT_DATE),0) AS overdue_amount,
+                         COALESCE(SUM(GREATEST(gi.amount_due-gi.amount_paid,0)) FILTER (WHERE gi.status <> 'PAID' AND gi.due_date = CURRENT_DATE),0) AS due_today,
+                         COALESCE(SUM(GREATEST(gi.amount_due-gi.amount_paid,0)) FILTER (WHERE gi.status <> 'PAID' AND gi.due_date = CURRENT_DATE + 1),0) AS due_tomorrow
+                     FROM group_installments gi JOIN group_members gm ON gm.id=gi.group_member_id JOIN group_loans gl ON gl.id=gm.group_id
+                     WHERE gl.status='DISBURSED'
                  )
             SELECT ct.active_customers,
                    c.total_capital,
                    lt.active_principal + gt.active_principal AS capital_placed,
                    pt.collected + gpt.collected AS collected,
+                   pt.collected_this_month + gpt.collected_this_month AS collected_this_month,
                    pt.principal_collected + gt.principal_collected AS principal_collected,
                    pt.interest_collected + gpt.collected - gt.principal_collected AS interest_collected,
                    lt.projected_profit + gt.amount_due - gt.active_principal AS projected_profit,
                    pt.payment_count + gpt.payment_count AS payment_count,
                    lt.outstanding + gt.outstanding AS outstanding,
+                   it.overdue_amount + git.overdue_amount AS overdue_amount,
+                   it.due_today + git.due_today AS due_today,
+                   it.due_tomorrow + git.due_tomorrow AS due_tomorrow,
+                   lt.active_loans,
                    c.total_capital + pt.collected + gpt.all_collected - lt.all_principal - gt.all_principal - bt.paid - ca.phantom_outflow AS available_capital,
                    c.total_capital + pt.collected + gpt.all_collected - lt.all_principal - gt.all_principal - bt.paid - ca.phantom_outflow AS bank_balance,
+                   CASE WHEN lt.all_principal + gt.all_principal = 0 THEN 0
+                        ELSE ROUND(((pt.principal_collected + gt.principal_collected) / (lt.all_principal + gt.all_principal)) * 100, 2)
+                   END AS recovery_rate,
+                   CURRENT_TIMESTAMP AS calculated_at,
                    bt.paid AS bank_loan_paid,
                    bt.pending AS bank_loan_pending,
                    lt.overdue_loans
@@ -526,7 +554,45 @@ public class LendixApiController {
             CROSS JOIN group_payment_totals gpt
             CROSS JOIN bank_totals bt
             CROSS JOIN cash_adjustments ca
+            CROSS JOIN installment_totals it
+            CROSS JOIN group_installment_totals git
             """).fetch().one(); }
+
+    @GetMapping("/dashboard/cash-flow")
+    public Flux<Map<String,Object>> dashboardCashFlow() { return db.sql("""
+            WITH months AS (
+                SELECT generate_series(
+                    date_trunc('month', CURRENT_DATE) - INTERVAL '5 months',
+                    date_trunc('month', CURRENT_DATE), INTERVAL '1 month'
+                )::date AS month_start
+            ), movements AS (
+                SELECT date_trunc('month', paid_at)::date AS month_start, amount AS inflow, 0::numeric AS outflow
+                FROM payments WHERE reversed_at IS NULL
+                UNION ALL
+                SELECT date_trunc('month', paid_at)::date, amount, 0::numeric
+                FROM group_payments
+                UNION ALL
+                SELECT date_trunc('month', disbursement_date)::date, 0::numeric, principal
+                FROM loans WHERE status <> 'CANCELLED'
+                UNION ALL
+                SELECT date_trunc('month', COALESCE(gm.disbursed_at::date, gl.start_date))::date, 0::numeric, gm.amount
+                FROM group_members gm JOIN group_loans gl ON gl.id=gm.group_id
+                WHERE gl.status IN ('DISBURSED','CLOSED')
+                UNION ALL
+                SELECT date_trunc('month', paid_at)::date, 0::numeric, amount_due
+                FROM bank_loan_installments WHERE status='PAID' AND paid_at IS NOT NULL
+                UNION ALL
+                SELECT date_trunc('month', created_at)::date, 0::numeric, amount
+                FROM cash_movements
+                WHERE movement_type='OUTFLOW' AND source='LOAN_DELETION_PRESERVE_CASH'
+            )
+            SELECT TO_CHAR(m.month_start,'Mon YYYY') AS period,
+                   COALESCE(SUM(v.inflow),0) AS inflows,
+                   COALESCE(SUM(v.outflow),0) AS outflows,
+                   COALESCE(SUM(v.inflow),0)-COALESCE(SUM(v.outflow),0) AS net
+            FROM months m LEFT JOIN movements v ON v.month_start=m.month_start
+            GROUP BY m.month_start ORDER BY m.month_start
+            """).fetch().all(); }
 
     public record LoanRequest(@NotNull UUID customerId, @NotNull @Positive BigDecimal principal, @NotNull BigDecimal interestRate, String ratePeriod, @NotNull Integer termCount, String paymentFrequency, LocalDate disbursementDate, @NotNull LocalDate firstDueDate, String notes, String requestId) {}
     public record LoanEditRequest(@NotNull @Positive BigDecimal principal, @NotNull BigDecimal interestRate, String ratePeriod, @NotNull Integer termCount, String paymentFrequency, @NotNull LocalDate firstDueDate, String notes) {}

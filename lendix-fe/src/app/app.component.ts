@@ -215,8 +215,8 @@ const LENDIX_ALERT = Swal.mixin({
                 <article>
                   <i class="red">!</i
                   ><span
-                    >Dinero estimado en banca<strong>{{ bankBalance() }}</strong
-                    ><em>Capital inicial + cobros − desembolsos − pagos bancarios</em></span
+                    >Saldo contable<strong>{{ bankBalance() }}</strong
+                    ><em>Calculado con movimientos registrados</em></span
                   >
                 </article>
                 <article>
@@ -229,29 +229,40 @@ const LENDIX_ALERT = Swal.mixin({
                 <article>
                   <i class="purple">∑</i
                   ><span
-                    >Ganancia al finalizar<strong>{{ projectedProfit() }}</strong
-                    ><em>Si todos terminan de pagar</em></span
+                    >Intereses proyectados<strong>{{ projectedProfit() }}</strong
+                    ><em>Intereses pendientes de cobrar</em></span
+                  >
+                </article>
+                <article>
+                  <i>▣</i
+                  ><span
+                    >Cartera pendiente<strong>{{ outstanding() }}</strong
+                    ><em>Capital aún por recuperar</em></span
+                  >
+                </article>
+                <article>
+                  <i class="red">!</i
+                  ><span
+                    >Mora<strong>{{ overdueAmount() }}</strong
+                    ><em>{{ overdue() }} préstamos vencidos</em></span
+                  >
+                </article>
+                <article>
+                  <i class="orange">↗</i
+                  ><span
+                    >Cobrado este mes<strong>{{ collectedThisMonth() }}</strong
+                    ><em>{{ recoveryRate() }}% de recuperación</em></span
                   >
                 </article>
               </div>
               <div class="columns">
                 <section class="panel chart">
-                  <div>
-                    <h2>Flujo de cartera</h2>
-                    <p>Rendimiento de los últimos 6 meses</p>
+                  <div><h2>Flujo real de caja</h2><p>Entradas y salidas registradas en los últimos 6 meses</p></div>
+                  <div class="cash-flow-table" *ngIf="cashFlow().length; else noCashFlow">
+                    <div class="cash-flow-head"><span>Mes</span><span>Entradas</span><span>Salidas</span><span>Neto</span></div>
+                    <div class="cash-flow-row" *ngFor="let item of cashFlow()"><span>{{ item.period }}</span><span>{{ money(item.inflows) }}</span><span>{{ money(item.outflows) }}</span><strong [class.negative-value]="item.net < 0">{{ money(item.net) }}</strong></div>
                   </div>
-                  <div class="fake-chart">
-                    <b></b><b></b><b></b><b></b
-                    ><svg viewBox="0 0 600 160" preserveAspectRatio="none">
-                      <path
-                        d="M0 130 C80 105 100 125 170 98 S260 100 330 66 S420 80 480 45 S550 55 600 18 L600 160 L0 160Z"
-                      />
-                      <path
-                        class="line"
-                        d="M0 130 C80 105 100 125 170 98 S260 100 330 66 S420 80 480 45 S550 55 600 18"
-                      />
-                    </svg>
-                  </div>
+                  <ng-template #noCashFlow><p class="empty-state">No hay movimientos registrados para este período.</p></ng-template>
                 </section>
                 <section class="panel actions">
                   <h2>Acciones rápidas</h2>
@@ -277,7 +288,7 @@ const LENDIX_ALERT = Swal.mixin({
                   </button>
                 </section>
               </div>
-              <section class="panel collection-summary"><h2>Cobranza real</h2><p>{{ paymentCount() }} pagos registrados · {{ principalCollected() }} de capital recuperado · {{ interestCollected() }} de intereses cobrados.</p><p>Saldo pendiente de cobrar: <strong>{{ outstanding() }}</strong> · Clientes activos: <strong>{{ clients() }}</strong> · Préstamos vencidos: <strong>{{ overdue() }}</strong></p></section></ng-container
+              <section class="panel collection-summary"><h2>Cobranza real</h2><p>{{ paymentCount() }} pagos registrados · {{ principalCollected() }} de capital recuperado · {{ interestCollected() }} de intereses cobrados.</p><p>Saldo pendiente: <strong>{{ outstanding() }}</strong> · Vence hoy: <strong>{{ dueToday() }}</strong> · Vence mañana: <strong>{{ dueTomorrow() }}</strong> · Último cálculo: <strong>{{ calculatedAt() }}</strong></p></section></ng-container
             >
             <section *ngSwitchCase="'customers'" class="module">
               <div class="heading">
@@ -1012,6 +1023,13 @@ export class AppComponent {
   interestCollected = signal("S/ 0.00");
   outstanding = signal("S/ 0.00");
   overdue = signal(0);
+  overdueAmount = signal("S/ 0.00");
+  dueToday = signal("S/ 0.00");
+  dueTomorrow = signal("S/ 0.00");
+  collectedThisMonth = signal("S/ 0.00");
+  recoveryRate = signal("0.00");
+  calculatedAt = signal("—");
+  cashFlow = signal<any[]>([]);
   customers = signal<any[]>([]);
   loans = signal<any[]>([]);
   ownerLoans = signal<any[]>([]);
@@ -1272,9 +1290,19 @@ export class AppComponent {
         this.interestCollected.set(this.money(d.interest_collected));
         this.outstanding.set(this.money(d.outstanding));
         this.overdue.set(+d.overdue_loans || 0);
+        this.overdueAmount.set(this.money(d.overdue_amount));
+        this.dueToday.set(this.money(d.due_today));
+        this.dueTomorrow.set(this.money(d.due_tomorrow));
+        this.collectedThisMonth.set(this.money(d.collected_this_month));
+        this.recoveryRate.set(Number(d.recovery_rate || 0).toFixed(2));
+        this.calculatedAt.set(d.calculated_at ? new Date(d.calculated_at).toLocaleString("es-PE") : "—");
       },
       error: () => this.dashboardLoading.set(false),
       complete: () => this.dashboardLoading.set(false),
+    });
+    this.http.get<any[]>("/api/v1/dashboard/cash-flow").subscribe({
+      next: (rows) => this.cashFlow.set(rows || []),
+      error: () => this.cashFlow.set([]),
     });
     this.loadSection(this.section());
   }
