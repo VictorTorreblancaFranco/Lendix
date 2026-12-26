@@ -68,10 +68,10 @@ public class LendixApiController {
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Condiciones del préstamo inválidas"));
         Mono<Boolean> ownerCheck = r.interestRate().signum() != 0 ? Mono.just(true) : db.sql("SELECT lower(regexp_replace(trim(full_name), '\\s+', ' ', 'g')) AS name FROM customers WHERE id=:id").bind("id", r.customerId()).fetch().one().map(row -> {
             String name = String.valueOf(row.get("name"));
-            return (name.startsWith("victor ") || name.startsWith("marcos ")) && name.contains("torreblanca");
+            return name.equals("victor torreblanca") || name.equals("marcos eduardo torreblanca franco");
         }).defaultIfEmpty(false);
         return ownerCheck.flatMap(ownerAllowed -> {
-        if (!ownerAllowed) return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Los préstamos sin intereses solo están disponibles para Victor Torreblanca y Marcos Torreblanca"));
+        if (!ownerAllowed) return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Los préstamos sin intereses solo están disponibles para Victor Torreblanca y Marcos Eduardo Torreblanca Franco"));
         String ratePeriod = r.ratePeriod() == null ? "MONTHLY" : r.ratePeriod();
         String frequency = r.paymentFrequency() == null ? "MONTHLY" : r.paymentFrequency();
         LocalDate disbursement = r.disbursementDate() == null ? LocalDate.now() : r.disbursementDate();

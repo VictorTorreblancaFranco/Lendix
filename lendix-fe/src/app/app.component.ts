@@ -705,8 +705,8 @@ const LENDIX_ALERT = Swal.mixin({
               </section>
             </section>
             <section *ngSwitchCase="'owner-loans'" class="module">
-              <div class="heading"><div><small>SOLO PROPIETARIOS</small><h1>Préstamos sin intereses</h1><p>Registra préstamos personales de Victor y Marcos con abonos parciales.</p></div><button class="primary" (click)="showOwnerLoan.set(true)">＋ Nuevo préstamo</button></div>
-              <section class="panel owner-loans-panel"><div *ngIf="showOwnerLoan()" class="form-modal-backdrop" (click)="showOwnerLoan.set(false)"><section class="form-modal-card" (click)="$event.stopPropagation()"><div class="form-modal-head"><div><small>SOLO PROPIETARIOS</small><h2>Nuevo préstamo sin intereses</h2><p>Registra un abono libre para Victor o Marcos.</p></div><button type="button" class="modal-close" aria-label="Cerrar" (click)="showOwnerLoan.set(false)">×</button></div><form [formGroup]="ownerLoanForm" (ngSubmit)="createOwnerLoan()" class="form-grid"><label>Propietario<select formControlName="customerId"><option value="">Selecciona propietario</option><option *ngFor="let c of ownerCustomers()" [value]="c.id">{{c.full_name}}</option></select></label><label>Monto<input type="number" min="1" formControlName="principal"></label><label>Cuotas<input type="number" min="1" formControlName="termCount"></label><label>Frecuencia<select formControlName="paymentFrequency"><option value="MONTHLY">Mensual</option><option value="WEEKLY">Semanal</option><option value="DAILY">Diaria</option></select></label><label>Primera fecha<input type="date" formControlName="firstDueDate"></label><button class="primary" [disabled]="ownerLoanForm.invalid || savingOwnerLoan()">{{ savingOwnerLoan() ? 'Guardando...' : 'Crear préstamo sin intereses' }}</button></form></section></div><h2>Préstamos de propietarios</h2><p>Solo Victor y Marcos · interés 0%</p><div class="table"><div class="row head"><span>Propietario</span><span>Capital</span><span>Saldo</span><span>Estado</span></div><div class="row" *ngFor="let l of ownerLoans()"><span>{{l.full_name}}</span><span>{{money(l.principal)}}</span><span>{{money(l.outstanding_principal)}}</span><span class="status">0% · {{l.status}}</span></div><p *ngIf="!ownerLoans().length">No hay préstamos de propietarios registrados.</p></div></section>
+              <div class="heading"><div><small>SOLO PROPIETARIOS</small><h1>Préstamos sin intereses</h1><p>Victor y Marcos Eduardo aparecen aquí aunque no tengan préstamos activos.</p></div><button class="primary" (click)="showOwnerLoan.set(true)">＋ Nuevo préstamo</button></div>
+              <section class="panel owner-loans-panel"><div *ngIf="showOwnerLoan()" class="form-modal-backdrop" (click)="showOwnerLoan.set(false)"><section class="form-modal-card" (click)="$event.stopPropagation()"><div class="form-modal-head"><div><small>SOLO PROPIETARIOS</small><h2>Nuevo préstamo sin intereses</h2><p>Registra un abono libre para Victor o Marcos Eduardo.</p></div><button type="button" class="modal-close" aria-label="Cerrar" (click)="showOwnerLoan.set(false)">×</button></div><form [formGroup]="ownerLoanForm" (ngSubmit)="createOwnerLoan()" class="form-grid"><label>Propietario<select formControlName="customerId"><option value="">Selecciona propietario</option><option *ngFor="let c of ownerCustomers()" [value]="c.id">{{c.full_name}}</option></select></label><label>Monto<input type="number" min="1" formControlName="principal"></label><label>Cuotas<input type="number" min="1" formControlName="termCount"></label><label>Frecuencia<select formControlName="paymentFrequency"><option value="MONTHLY">Mensual</option><option value="WEEKLY">Semanal</option><option value="DAILY">Diaria</option></select></label><label>Primera fecha<input type="date" formControlName="firstDueDate"></label><button class="primary" [disabled]="ownerLoanForm.invalid || savingOwnerLoan()">{{ savingOwnerLoan() ? 'Guardando...' : 'Crear préstamo sin intereses' }}</button></form></section></div><h2>Propietarios</h2><p>Solo Victor Torreblanca y Marcos Eduardo Torreblanca Franco · interés 0%</p><div class="table"><div class="row head"><span>Propietario</span><span>Capital</span><span>Saldo</span><span>Estado</span></div><div class="row" *ngFor="let l of ownerRows()"><span>{{l.full_name}}</span><span>{{money(l.principal)}}</span><span>{{money(l.outstanding_principal)}}</span><span class="status">{{ l.status === 'SIN PRÉSTAMO' ? 'SIN PRÉSTAMO' : ('0% · ' + l.status) }}</span></div></div></section>
             </section>
             <section *ngSwitchCase="'capital'" class="module">
               <div class="heading">
@@ -2140,9 +2140,19 @@ export class AppComponent {
   ownerCustomers() {
     return this.customers().filter((c) => this.isOwnerName(c.full_name));
   }
+  ownerRows() {
+    const profiles = ["Victor Torreblanca", "Marcos Eduardo Torreblanca Franco"];
+    return profiles.map((fullName) => {
+      const loan = this.ownerLoans().find((item) => this.normalizeOwnerName(item.full_name) === this.normalizeOwnerName(fullName));
+      return loan || { full_name: fullName, principal: 0, outstanding_principal: 0, status: "SIN PRÉSTAMO" };
+    });
+  }
+  normalizeOwnerName(value: any) {
+    return String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+  }
   isOwnerName(value: any) {
-    const normalized = String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
-    return (normalized.startsWith("victor ") || normalized.startsWith("marcos ")) && normalized.includes("torreblanca");
+    const normalized = this.normalizeOwnerName(value);
+    return normalized === "victor torreblanca" || normalized === "marcos eduardo torreblanca franco";
   }
   createOwnerLoan() {
     if (this.ownerLoanForm.invalid || this.savingOwnerLoan()) return;
