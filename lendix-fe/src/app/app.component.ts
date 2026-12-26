@@ -135,6 +135,10 @@ const LENDIX_ALERT = Swal.mixin({
               (click)="navigate('capital')"
               >◉ &nbsp;Capital</a
             ><a
+              [class.active]="section() === 'expenses'"
+              (click)="navigate('expenses')"
+              >▣ &nbsp;Gastos</a
+            ><a
               [class.active]="section() === 'bank-loan'"
               (click)="navigate('bank-loan'); loadBankLoan()"
               >▣ &nbsp;Préstamo bancario</a
@@ -806,6 +810,14 @@ const LENDIX_ALERT = Swal.mixin({
                 </div>
               </section>
             </section>
+            <section *ngSwitchCase="'expenses'" class="module">
+              <div class="heading"><div><small>CONTROL DE CAJA</small><h1>Gastos del negocio</h1><p>Registra copias, movilidad y cualquier salida real de caja.</p></div><button class="primary" (click)="showExpense.set(true)">＋ Nuevo gasto</button></div>
+              <section class="panel">
+                <div *ngIf="showExpense()" class="form-modal-backdrop" (click)="showExpense.set(false)"><section class="form-modal-card" (click)="$event.stopPropagation()"><div class="form-modal-head"><div><small>SALIDA DE CAJA</small><h2>Registrar gasto</h2><p>El monto se descontará del saldo contable.</p></div><button type="button" class="modal-close" aria-label="Cerrar" (click)="showExpense.set(false)">×</button></div><form [formGroup]="expenseForm" (ngSubmit)="createExpense()" class="form-grid"><label>Título<input formControlName="title" placeholder="Ej. Copias de contratos"></label><label>Monto<div class="money-field"><span>S/</span><input type="number" min="0.01" step="0.01" formControlName="amount" placeholder="0.00"></div></label><label>Descripción<textarea formControlName="description" placeholder="Qué se pagó y para qué"></textarea></label><label>Fecha<input type="date" formControlName="expenseDate"></label><button class="primary" [disabled]="expenseForm.invalid || savingExpense()">{{ savingExpense() ? 'Guardando...' : 'Registrar gasto' }}</button></form></section></div>
+                <h2>Gastos registrados</h2><p>{{ expenses().length }} salidas registradas · Total: <strong>{{ money(totalExpenses()) }}</strong></p>
+                <div class="table"><div class="row head"><span>Título</span><span>Descripción</span><span>Monto</span><span>Fecha</span></div><div class="row" *ngFor="let item of expenses()"><span>{{ item.title }}</span><span>{{ item.description || '—' }}</span><span>{{ money(item.amount) }}</span><span>{{ item.expense_date }}</span></div><p *ngIf="!expenses().length">Aún no hay gastos registrados.</p></div>
+              </section>
+            </section>
             <section *ngSwitchCase="'bank-loan'" class="module bank-loan-module">
               <div class="heading bank-loan-page-heading">
                 <div><small>OBLIGACIONES FINANCIERAS</small><h1>Préstamos bancarios</h1><p>Organiza cada deuda por separado y controla cuánto has pagado y cuánto falta.</p></div>
@@ -1029,6 +1041,7 @@ export class AppComponent {
   history = signal<any[]>([]);
   paymentHistory = signal<any[]>([]);
   capitalContributions = signal<any[]>([]);
+  expenses = signal<any[]>([]);
   capitalSummary = signal<any[]>([]);
   reportCustomerId = signal("");
   reportLoanId = signal("");
@@ -1044,6 +1057,7 @@ export class AppComponent {
   showOwnerLoan = signal(false);
   showCapital = signal(false);
   showBankLoan = signal(false);
+  showExpense = signal(false);
   showBankLoanDetail = signal(false);
   bankLoanEditingId = signal<string | null>(null);
   bankLoanScheduleEditing = signal(false);
@@ -1053,6 +1067,7 @@ export class AppComponent {
   savingOwnerLoan = signal(false);
   savingCapital = signal(false);
   savingBankLoan = signal(false);
+  savingExpense = signal(false);
   loanError = signal("");
   selectedLoan = signal<any>(null);
   installments = signal<any[]>([]);
@@ -1126,6 +1141,12 @@ export class AppComponent {
     paidInstallments: [0, [Validators.required, Validators.min(0)]],
     startDate: [new Date().toISOString().slice(0, 10), [Validators.required]],
     firstDueDate: [new Date().toISOString().slice(0, 10), [Validators.required]],
+  });
+  expenseForm = this.fb.nonNullable.group({
+    title: ["", [Validators.required, Validators.minLength(2)]],
+    description: [""],
+    amount: [null as any, [Validators.required, Validators.min(0.01)]],
+    expenseDate: [new Date().toISOString().slice(0, 10), [Validators.required]],
   });
   constructor() {
     window.addEventListener("lendix:session-expired", () => {
@@ -1300,6 +1321,10 @@ export class AppComponent {
     this.loadSection(this.section());
   }
   loadSection(section: string) {
+    if (section === "expenses") {
+      this.loadExpenses();
+      return;
+    }
     if (section === "customers") {
       this.loadCustomers();
       return;
@@ -2476,6 +2501,33 @@ export class AppComponent {
     this.http
       .get<any[]>("/api/v1/capital-contributions/summary")
       .subscribe({ next: (d) => this.capitalSummary.set(d), error: () => {} });
+  }
+  loadExpenses() {
+    this.http.get<any[]>("/api/v1/expenses").subscribe({
+      next: (rows) => this.expenses.set(rows || []),
+      error: () => this.expenses.set([]),
+    });
+  }
+  totalExpenses() {
+    return this.expenses().reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  }
+  createExpense() {
+    if (this.expenseForm.invalid || this.savingExpense()) return;
+    this.savingExpense.set(true);
+    this.http.post("/api/v1/expenses", this.expenseForm.getRawValue()).subscribe({
+      next: () => {
+        this.savingExpense.set(false);
+        this.showExpense.set(false);
+        this.expenseForm.reset({ title: "", description: "", amount: null as any, expenseDate: new Date().toISOString().slice(0, 10) });
+        this.loadExpenses();
+        this.load();
+        LENDIX_ALERT.fire({ icon: "success", title: "Gasto registrado", text: "Se descontó del saldo contable.", timer: 1800, showConfirmButton: false });
+      },
+      error: (e) => {
+        this.savingExpense.set(false);
+        LENDIX_ALERT.fire("No se pudo guardar", e?.error?.message || "Revisa los datos.", "error");
+      },
+    });
   }
   contributorLabel(value: any) {
     return value === "VICTOR"

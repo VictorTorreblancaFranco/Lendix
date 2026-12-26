@@ -393,6 +393,27 @@ public class LendixApiController {
     @PostMapping("/cash/movements")
     public Mono<Map<String,Object>> cashMovement(@Valid @RequestBody CashRequest r) { if(r.amount()==null||r.amount().signum()<=0)return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,"El importe debe ser positivo")); var query = db.sql("INSERT INTO cash_movements(movement_type,amount,source,reference_id,notes) VALUES(:type,:amount,:source,:reference,:notes) RETURNING *").bind("type",r.movementType()).bind("amount",r.amount()).bind("source",r.source()).bind("notes",r.notes()==null?"":r.notes()); query = r.referenceId()==null ? query.bindNull("reference", UUID.class) : query.bind("reference", r.referenceId()); return query.fetch().one(); }
 
+    @GetMapping("/expenses")
+    public Flux<Map<String,Object>> expenses() {
+        return db.sql("SELECT id,title,description,amount,expense_date,created_at FROM business_expenses ORDER BY expense_date DESC,created_at DESC").fetch().all();
+    }
+
+    @PostMapping("/expenses")
+    public Mono<Map<String,Object>> createExpense(@Valid @RequestBody ExpenseRequest r) {
+        if (r.title() == null || r.title().isBlank()) {
+            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica el título del gasto"));
+        }
+        if (r.amount() == null || r.amount().signum() <= 0) {
+            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "El monto del gasto debe ser positivo"));
+        }
+        return db.sql("INSERT INTO business_expenses(title,description,amount,expense_date) VALUES(:title,:description,:amount,:date) RETURNING id,title,description,amount,expense_date,created_at")
+                .bind("title", r.title().trim())
+                .bind("description", r.description() == null ? "" : r.description().trim())
+                .bind("amount", r.amount())
+            .bind("date", r.expenseDate() == null ? LocalDate.now() : r.expenseDate())
+                .fetch().one();
+    }
+
     @PostMapping("/loans/{id}/payments")
     public Mono<Map<String,Object>> registerPayment(@PathVariable UUID id, @Valid @RequestBody PaymentRequest r) {
         if (r.amount() == null || r.amount().signum() <= 0 || r.amount().stripTrailingZeros().scale() > 0)
@@ -504,7 +525,8 @@ public class LendixApiController {
                      FROM bank_loan_installments
                  ),
                  cash_adjustments AS (
-                     SELECT COALESCE(SUM(amount) FILTER (WHERE movement_type='OUTFLOW' AND source='LOAN_DELETION_PRESERVE_CASH'),0) AS phantom_outflow
+                     SELECT COALESCE(SUM(amount) FILTER (WHERE movement_type='OUTFLOW' AND source='LOAN_DELETION_PRESERVE_CASH'),0) AS phantom_outflow,
+                            COALESCE((SELECT SUM(amount) FROM business_expenses),0) AS expenses
                      FROM cash_movements
                  ),
                  installment_totals AS (
@@ -537,8 +559,9 @@ public class LendixApiController {
                    it.due_today + git.due_today AS due_today,
                    it.due_tomorrow + git.due_tomorrow AS due_tomorrow,
                    lt.active_loans,
-                   c.total_capital + pt.collected + gpt.all_collected - lt.all_principal - gt.all_principal - bt.paid - ca.phantom_outflow AS available_capital,
-                   c.total_capital + pt.collected + gpt.all_collected - lt.all_principal - gt.all_principal - bt.paid - ca.phantom_outflow AS bank_balance,
+                   c.total_capital + pt.collected + gpt.all_collected - lt.all_principal - gt.all_principal - bt.paid - ca.phantom_outflow - ca.expenses AS available_capital,
+                   c.total_capital + pt.collected + gpt.all_collected - lt.all_principal - gt.all_principal - bt.paid - ca.phantom_outflow - ca.expenses AS bank_balance,
+                   ca.expenses AS total_expenses,
                    CASE WHEN lt.all_principal + gt.all_principal = 0 THEN 0
                         ELSE ROUND(((pt.principal_collected + gt.principal_collected) / (lt.all_principal + gt.all_principal)) * 100, 2)
                    END AS recovery_rate,
@@ -585,6 +608,9 @@ public class LendixApiController {
                 SELECT date_trunc('month', created_at)::date, 0::numeric, amount
                 FROM cash_movements
                 WHERE movement_type='OUTFLOW' AND source='LOAN_DELETION_PRESERVE_CASH'
+                UNION ALL
+                SELECT date_trunc('month', expense_date)::date, 0::numeric, amount
+                FROM business_expenses
             )
             SELECT TO_CHAR(m.month_start,'Mon YYYY') AS period,
                    COALESCE(SUM(v.inflow),0) AS inflows,
@@ -604,6 +630,7 @@ public class LendixApiController {
     public record ExtensionRequest(@NotNull LocalDate newDueDate, @Positive BigDecimal charge, @Size(max=500) String notes) {}
     public record RenewalRequest(@NotNull LocalDate newDueDate, @Positive BigDecimal charge, @Size(max=500) String notes) {}
     public record CashRequest(@NotBlank String movementType, @NotNull @Positive BigDecimal amount, @NotBlank String source, UUID referenceId, String notes) {}
+    public record ExpenseRequest(@NotBlank String title, String description, @NotNull @Positive BigDecimal amount, LocalDate expenseDate) {}
     public record NotificationRequest(@NotBlank String recipient, @NotBlank @Size(max=2000) String message, UUID referenceId) {}
     public record CapitalContributionRequest(@NotBlank String contributor, @NotNull @Positive BigDecimal amount, @NotNull LocalDate contributionDate, String notes) {}
     public record CapitalReturnRequest(@NotNull @Positive BigDecimal amount, String notes) {}
