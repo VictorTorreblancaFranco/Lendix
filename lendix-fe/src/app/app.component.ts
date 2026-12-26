@@ -241,13 +241,6 @@ const LENDIX_ALERT = Swal.mixin({
                   >
                 </article>
                 <article>
-                  <i class="red">!</i
-                  ><span
-                    >Mora<strong>{{ overdueAmount() }}</strong
-                    ><em>{{ overdue() }} préstamos vencidos</em></span
-                  >
-                </article>
-                <article>
                   <i class="orange">↗</i
                   ><span
                     >Cobrado este mes<strong>{{ collectedThisMonth() }}</strong
