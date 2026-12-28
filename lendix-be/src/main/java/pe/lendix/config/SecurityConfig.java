@@ -58,6 +58,9 @@ public class SecurityConfig {
         var disbursementPaths = ServerWebExchangeMatchers.pathMatchers(
                 "/api/v1/group-loans/*/members/*/disbursement",
                 "/api/v1/group-loans/*/disburse",
+                "/api/v1/group-loans/*/members/*/installments/*/pay",
+                "/api/v1/group-loans/*/members/*/installments/*/reset",
+                "/api/v1/group-loans/*/pay-all",
                 "/api/v1/loans/*/payments",
                 "/api/v1/payments/*/date",
                 "/api/v1/payments/*/method",

@@ -161,7 +161,7 @@ export class GroupLoansComponent {
           error: () => this.openGroup(groupId),
         });
       },
-      error: error => Swal.fire('No se pudo registrar', error?.error?.message || 'Intenta nuevamente.', 'error'),
+      error: error => Swal.fire('No se pudo registrar', this.groupErrorMessage(error), 'error'),
     });
   }
   async payAll(groupId: string) {
@@ -181,13 +181,21 @@ export class GroupLoansComponent {
           error: () => this.openGroup(groupId),
         });
       },
-      error: error => Swal.fire('No se pudo registrar', error?.error?.message || 'Intenta nuevamente.', 'error'),
+      error: error => Swal.fire('No se pudo registrar', this.groupErrorMessage(error), 'error'),
     });
   }
 
   private isRoundComplete(detail: any, round: number) {
     const members = detail?.members || [];
     return members.length > 0 && members.every((item: any) => item.installments?.some((installment: any) => Number(installment.installment_number) === round && installment.status === 'PAID'));
+  }
+
+  private groupErrorMessage(error: any) {
+    if (error?.status === 401) return 'Tu sesión terminó. Ingresa nuevamente.';
+    if (error?.status === 403) return 'La sesión de seguridad expiró. Recarga la página e inténtalo nuevamente.';
+    if (typeof error?.error === 'string' && error.error.trim() && error.error.toLowerCase() !== 'access denied') return error.error;
+    if (error?.error?.message) return error.error.message;
+    return 'No se pudo registrar el pago grupal. Revisa la cuota activa y vuelve a intentarlo.';
   }
 
   private async showGroupPaymentImage(group: any, member: any, installment: any, payment: any, details: any) {
