@@ -891,8 +891,8 @@ const LENDIX_ALERT = Swal.mixin({
                   ><label
                     >Importe<input
                       type="number"
-                      min="1"
-                      step="1"
+                      min="0.01"
+                      step="0.01"
                       formControlName="amount"
                       placeholder="0" /></label
                   ><label
@@ -2315,7 +2315,7 @@ export class AppComponent {
       title: "Registrar abono o adelanto",
       text: "Puedes pagar una parte o toda la cuota. El saldo restante quedará pendiente.",
       html:
-        '<input id="swal-amount" class="swal2-input" type="number" min="1" step="1" value="' +
+        '<input id="swal-amount" class="swal2-input" type="number" min="0.01" step="0.01" value="' +
         amount +
         '"><select id="swal-method" class="swal2-select"><option value="CASH">Efectivo</option><option value="YAPE">Yape</option><option value="PLIN">Plin</option><option value="TRANSFER">Transferencia</option></select><input id="swal-date" class="swal2-input" type="date" value="' +
         new Date().toISOString().slice(0, 10) +
@@ -2328,8 +2328,8 @@ export class AppComponent {
         const method = (
           document.getElementById("swal-method") as HTMLSelectElement
         ).value;
-        if (!value || value % 1 !== 0) {
-          LENDIX_ALERT.showValidationMessage("Ingresa un monto entero válido");
+        if (!Number.isFinite(value) || value <= 0 || Math.round(value * 100) !== value * 100) {
+          LENDIX_ALERT.showValidationMessage("Ingresa un monto positivo con hasta 2 decimales");
           return false;
         }
         return {
@@ -2345,8 +2345,8 @@ export class AppComponent {
       confirmButtonText: "Registrar pago",
       cancelButtonText: "Cancelar",
       inputValidator: (value) =>
-        !value || Number(value) <= 0 || Number(value) % 1 !== 0
-          ? "Ingresa un monto entero válido"
+        !Number.isFinite(Number(value)) || Number(value) <= 0 || Math.round(Number(value) * 100) !== Number(value) * 100
+          ? "Ingresa un monto positivo con hasta 2 decimales"
           : undefined,
     }).then((result) => {
       if (!result.isConfirmed) return;

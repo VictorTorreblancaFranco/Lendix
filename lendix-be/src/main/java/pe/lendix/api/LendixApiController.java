@@ -416,8 +416,8 @@ public class LendixApiController {
 
     @PostMapping("/loans/{id}/payments")
     public Mono<Map<String,Object>> registerPayment(@PathVariable UUID id, @Valid @RequestBody PaymentRequest r) {
-        if (r.amount() == null || r.amount().signum() <= 0 || r.amount().stripTrailingZeros().scale() > 0)
-            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "El pago debe ser un monto entero positivo"));
+        if (r.amount() == null || r.amount().signum() <= 0 || r.amount().scale() > 2)
+            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "El pago debe ser positivo y tener como máximo 2 decimales"));
         String method = r.paymentMethod() == null || r.paymentMethod().isBlank() ? "CASH" : r.paymentMethod();
         String requestKey = r.requestId() == null || r.requestId().isBlank() ? UUID.randomUUID().toString() : r.requestId();
         Mono<Map<String,Object>> flow = db.sql("SELECT * FROM payments WHERE idempotency_key=:key").bind("key", requestKey).fetch().one()
