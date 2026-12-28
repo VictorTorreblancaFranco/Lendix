@@ -140,8 +140,131 @@ export class GroupLoansComponent {
     const result = await Swal.fire({ title, html: '<select id="group-payment-method" class="swal2-select"><option value="CASH">Efectivo</option><option value="YAPE">Yape</option><option value="PLIN">Plin</option><option value="TRANSFER">Transferencia bancaria</option></select><label style="display:block;text-align:left;margin:12px 20px 4px;font-weight:700">Fecha en que recibiste</label><input id="group-payment-date" class="swal2-input" type="date" value="' + new Date().toISOString().slice(0, 10) + '">', showCancelButton: true, confirmButtonText: 'Registrar pago', cancelButtonText: 'Cancelar', confirmButtonColor: '#327986', preConfirm: () => ({ method: (document.getElementById('group-payment-method') as HTMLSelectElement).value, paidAt: (document.getElementById('group-payment-date') as HTMLInputElement).value }) });
     return result.isConfirmed ? result.value : null;
   }
-  async pay(groupId: string, memberId: string, installmentId: string) { const details = await this.choosePaymentDetails('¿Cómo recibiste este pago?'); if (!details) return; this.http.post(`/api/v1/group-loans/${groupId}/members/${memberId}/installments/${installmentId}/pay`, { paymentMethod: details.method, paidAt: details.paidAt }).subscribe({ next: () => this.openGroup(groupId), error: error => Swal.fire('No se pudo registrar', error?.error?.message || 'Intenta nuevamente.', 'error') }); }
-  async payAll(groupId: string) { const details = await this.choosePaymentDetails('¿Cómo recibiste los pagos del grupo?'); if (!details) return; const confirm = await Swal.fire({ title: 'Marcar todas las cuotas', text: 'Se pagarán todas las cuotas pendientes y se calculará la mora de cada una.', icon: 'warning', showCancelButton: true, confirmButtonText: 'Sí, marcar todas', cancelButtonText: 'Cancelar', confirmButtonColor: '#327986' }); if (!confirm.isConfirmed) return; this.http.post<any>(`/api/v1/group-loans/${groupId}/pay-all`, { paymentMethod: details.method, paidAt: details.paidAt }).subscribe({ next: (result: any) => { this.openGroup(groupId); Swal.fire('Pagos registrados', `${result.paidInstallments} cuotas marcadas como pagadas.`, 'success'); }, error: error => Swal.fire('No se pudo registrar', error?.error?.message || 'Intenta nuevamente.', 'error') }); }
+  async pay(groupId: string, memberId: string, installmentId: string) {
+    const details = await this.choosePaymentDetails('¿Cómo recibiste este pago?');
+    if (!details) return;
+    const previousDetail = this.selected();
+    const previousMember = previousDetail?.members?.find((item: any) => String(item.member.id) === String(memberId));
+    const previousInstallment = previousMember?.installments?.find((item: any) => String(item.id) === String(installmentId));
+    this.http.post<any>(`/api/v1/group-loans/${groupId}/members/${memberId}/installments/${installmentId}/pay`, { paymentMethod: details.method, paidAt: details.paidAt }).subscribe({
+      next: (payment: any) => {
+        this.http.get<any>(`/api/v1/group-loans/${groupId}?refresh=${Date.now()}`).subscribe({
+          next: async (detail) => {
+            this.selected.set(detail);
+            this.loadGroups();
+            const member = detail.members?.find((item: any) => String(item.member.id) === String(memberId));
+            const installment = member?.installments?.find((item: any) => String(item.id) === String(installmentId)) || previousInstallment;
+            const round = Number(previousInstallment?.installment_number || installment?.installment_number || 0);
+            await this.showGroupPaymentImage(detail.group, member?.member || previousMember?.member, installment, payment, details);
+            if (round && this.isRoundComplete(detail, round)) await this.showGroupRoundImage(detail, round, details.paidAt);
+          },
+          error: () => this.openGroup(groupId),
+        });
+      },
+      error: error => Swal.fire('No se pudo registrar', error?.error?.message || 'Intenta nuevamente.', 'error'),
+    });
+  }
+  async payAll(groupId: string) {
+    const details = await this.choosePaymentDetails('¿Cómo recibiste los pagos del grupo?');
+    if (!details) return;
+    const round = this.currentRound();
+    const confirm = await Swal.fire({ title: 'Marcar todas las cuotas', text: 'Se pagarán todas las cuotas pendientes y se calculará la mora de cada una.', icon: 'warning', showCancelButton: true, confirmButtonText: 'Sí, marcar todas', cancelButtonText: 'Cancelar', confirmButtonColor: '#327986' });
+    if (!confirm.isConfirmed) return;
+    this.http.post<any>(`/api/v1/group-loans/${groupId}/pay-all`, { paymentMethod: details.method, paidAt: details.paidAt }).subscribe({
+      next: () => {
+        this.http.get<any>(`/api/v1/group-loans/${groupId}?refresh=${Date.now()}`).subscribe({
+          next: async (detail) => {
+            this.selected.set(detail);
+            this.loadGroups();
+            await this.showGroupRoundImage(detail, round, details.paidAt);
+          },
+          error: () => this.openGroup(groupId),
+        });
+      },
+      error: error => Swal.fire('No se pudo registrar', error?.error?.message || 'Intenta nuevamente.', 'error'),
+    });
+  }
+
+  private isRoundComplete(detail: any, round: number) {
+    const members = detail?.members || [];
+    return members.length > 0 && members.every((item: any) => item.installments?.some((installment: any) => Number(installment.installment_number) === round && installment.status === 'PAID'));
+  }
+
+  private async showGroupPaymentImage(group: any, member: any, installment: any, payment: any, details: any) {
+    if (!group || !member || !installment) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1100;
+    canvas.height = 760;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#f3faf8'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#123744'; ctx.fillRect(0, 0, canvas.width, 150);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 44px Arial'; ctx.fillText('LENDIX', 55, 88);
+    ctx.fillStyle = '#123744'; ctx.font = 'bold 32px Arial'; ctx.fillText('COMPROBANTE DE PAGO GRUPAL', 55, 225);
+    ctx.font = '24px Arial';
+    [
+      `Grupo: ${group.name || 'Sin nombre'} · ${group.code || ''}`,
+      `Integrante: ${member.full_name || '—'}`,
+      `DNI: ${member.dni || '—'}`,
+      `Cuota: ${installment.installment_number} · Vencimiento: ${installment.due_date || '—'}`,
+      `Importe pagado: ${this.money(payment?.total || installment.amount_paid || installment.amount_due)}`,
+      `Medio de pago: ${details.method || 'Efectivo'}`,
+      `Fecha de pago: ${details.paidAt || new Date().toISOString().slice(0, 10)}`,
+    ].forEach((line, index) => ctx.fillText(line, 55, 300 + index * 52));
+    ctx.fillStyle = '#327986'; ctx.font = 'bold 30px Arial'; ctx.fillText('PAGO REGISTRADO', 735, 695);
+    await this.showImageActions('Comprobante individual listo', canvas.toDataURL('image/png'), `pago-grupal-${member.dni || 'integrante'}-cuota-${installment.installment_number}.png`);
+  }
+
+  private async showGroupRoundImage(detail: any, round: number, paidAt: string) {
+    const group = detail?.group;
+    const members = detail?.members || [];
+    if (!group || !members.length) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1300;
+    canvas.height = Math.max(760, 420 + members.length * 62);
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#f3faf8'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#123744'; ctx.fillRect(0, 0, canvas.width, 155);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 44px Arial'; ctx.fillText('LENDIX', 55, 88);
+    ctx.fillStyle = '#123744'; ctx.font = 'bold 32px Arial'; ctx.fillText('CUOTA GRUPAL COMPLETADA', 55, 225);
+    ctx.font = '24px Arial';
+    ctx.fillText(`Grupo: ${group.name || 'Sin nombre'} · ${group.code || ''}`, 55, 275);
+    ctx.fillText(`Cuota ${round} de ${group.term_count || '—'} · Fecha: ${paidAt || new Date().toISOString().slice(0, 10)}`, 55, 315);
+    ctx.font = 'bold 22px Arial'; ctx.fillText('INTEGRANTE', 70, 385); ctx.fillText('IMPORTE', 900, 385);
+    ctx.font = '22px Arial';
+    let total = 0;
+    members.forEach((item: any, index: number) => {
+      const installment = item.installments?.find((row: any) => Number(row.installment_number) === round);
+      const amount = Number(installment?.amount_paid || installment?.amount_due || 0);
+      total += amount;
+      const y = 435 + index * 62;
+      ctx.fillStyle = index % 2 ? '#ffffff' : '#e8f5f2'; ctx.fillRect(55, y - 32, 1190, 48);
+      ctx.fillStyle = '#123744'; ctx.fillText(`${item.member.full_name} · DNI ${item.member.dni || '—'}`, 70, y);
+      ctx.fillText(this.money(amount), 900, y);
+    });
+    const totalY = 465 + members.length * 62;
+    ctx.fillStyle = '#327986'; ctx.font = 'bold 28px Arial'; ctx.fillText(`TOTAL COBRADO: ${this.money(total)}`, 70, totalY);
+    ctx.fillText('TODOS CUMPLIERON', 900, totalY);
+    await this.showImageActions(`Cuota ${round} completada`, canvas.toDataURL('image/png'), `grupo-${group.code || group.id}-cuota-${round}.png`);
+  }
+
+  private async showImageActions(title: string, image: string, filename: string) {
+    await Swal.fire({
+      title,
+      html: `<img class="voucher-preview" src="${image}"><div class="voucher-actions"><button id="group-download-image" class="swal2-confirm swal2-styled">Descargar imagen</button><button id="group-copy-image" class="swal2-cancel swal2-styled">Copiar imagen</button></div>`,
+      showConfirmButton: false,
+      showCloseButton: true,
+      didOpen: () => {
+        document.getElementById('group-download-image')?.addEventListener('click', () => { const a = document.createElement('a'); a.download = filename; a.href = image; a.click(); });
+        document.getElementById('group-copy-image')?.addEventListener('click', async () => {
+          try {
+            const blob = await (await fetch(image)).blob();
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            Swal.fire({ icon: 'success', title: 'Imagen copiada', timer: 1200, showConfirmButton: false });
+          } catch { Swal.showValidationMessage('No se pudo copiar; descarga la imagen'); }
+        });
+      },
+    });
+  }
   async disburseMember(groupId: string, member: any) {
     const result = await Swal.fire({ title: `Desembolso de ${member.full_name}`, html: '<select id="member-disbursement-method" class="swal2-select"><option value="CASH">Efectivo</option><option value="YAPE">Yape</option><option value="PLIN">Plin</option><option value="BIM">BIM</option><option value="INTERBANK">Cuenta Interbank</option><option value="BCP">Cuenta BCP</option><option value="BBVA">Cuenta BBVA</option><option value="BANCO_FALABELLA">Cuenta Banco Falabella</option></select><input id="member-disbursement-reference" class="swal2-input" placeholder="Celular, cuenta, CCI o número de operación">', showCancelButton: true, confirmButtonText: 'Guardar desembolso', cancelButtonText: 'Cancelar', confirmButtonColor: '#327986', preConfirm: () => ({ method: (document.getElementById('member-disbursement-method') as HTMLSelectElement).value, reference: (document.getElementById('member-disbursement-reference') as HTMLInputElement).value.trim() }) });
     if (!result.isConfirmed) return;
