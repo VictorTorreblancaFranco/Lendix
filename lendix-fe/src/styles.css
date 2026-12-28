@@ -396,6 +396,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,.content::-webkit-scrollbar,.tab
 @media(max-width:760px){.promoter-picker{grid-template-columns:1fr}.promoter-picker>span{padding:0;white-space:normal}}
 @media(max-width:760px){.group-kpi-grid{grid-template-columns:1fr 1fr}.collection-grid{grid-template-columns:1fr}.collection-board-head{flex-direction:column}.collection-progress{align-self:flex-start}.group-quick-setup{grid-template-columns:1fr}.group-quick-setup>div{grid-column:auto}.group-quick-setup button{width:100%}}
 .round-pay-all{display:block;margin:14px auto 0;font-size:12px}.locked-installment{color:#9a6d25;font-size:10px;font-weight:700}
+.group-payment-paid{background:#f3fbf8!important;border-color:#b9e7d8!important}.group-paid-button{background:#dff7ed!important;color:#197c62!important}.completed-round-summary{margin:18px 0 0;padding:16px;border:1px solid #b9e7d8;border-radius:16px;background:#f5fcfa}.completed-round-summary h3{margin:0 0 12px;color:#176e59}.completed-round-list{display:grid;gap:8px}.completed-round-list article{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;background:#fff;border-radius:12px}.completed-round-list small{display:block;color:var(--muted);margin-top:3px}
 
 /* Responsive navigation: full menu on mobile, instead of a clipped icon strip. */
 .sidebar-toggle{display:none;background:transparent;color:#245e69;font-size:22px;padding:4px 8px;border-radius:8px}
