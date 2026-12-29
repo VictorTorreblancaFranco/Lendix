@@ -693,15 +693,15 @@ const LENDIX_ALERT = Swal.mixin({
                   <div class="detail-skeleton-card"><div class="skeleton-line skeleton-kicker"></div><div class="skeleton-line skeleton-title"></div><div class="skeleton-line skeleton-subtitle"></div><div class="detail-skeleton-table"><i *ngFor="let row of [1,2,3,4,5,6]"></i></div></div>
                 </div>
                 <h2>Cartera de préstamos</h2>
-                <p>{{ loans().length }} operaciones registradas</p>
+                <p>{{ loans().length }} préstamos activos</p>
                 <div class="table loan-table">
-                  <div class="row head" style="grid-template-columns:minmax(210px,1.7fr) minmax(95px,.9fr) minmax(95px,.9fr) minmax(170px,1.35fr) minmax(55px,.55fr) minmax(90px,.8fr)">
+                  <div class="row head" style="grid-template-columns:minmax(210px,1.7fr) minmax(95px,.9fr) minmax(95px,.9fr) minmax(170px,1.35fr) minmax(55px,.55fr)">
                     <span>Cliente</span><span>Capital</span><span>Saldo</span
-                    ><span>Próximo pago</span><span>Cuota</span><span>Estado</span>
+                    ><span>Próximo pago</span><span>Cuota</span>
                   </div>
                   <div
                     class="row loan-row"
-                    style="grid-template-columns:minmax(210px,1.7fr) minmax(95px,.9fr) minmax(95px,.9fr) minmax(170px,1.35fr) minmax(55px,.55fr) minmax(90px,.8fr)"
+                    style="grid-template-columns:minmax(210px,1.7fr) minmax(95px,.9fr) minmax(95px,.9fr) minmax(170px,1.35fr) minmax(55px,.55fr)"
                     *ngFor="let l of loans()"
                     (click)="openLoan(l)"
                   >
@@ -709,8 +709,7 @@ const LENDIX_ALERT = Swal.mixin({
                     ><span>{{ money(l.principal) }}</span
                     ><span>{{ money(l.outstanding_principal) }}</span
                     ><span>{{ l.next_due_date ? (l.next_due_date + " · " + money(l.next_payment_amount)) : "Sin cuotas" }}</span
-                    ><span>{{ l.next_installment_number ? ("#" + l.next_installment_number) : "—" }}</span
-                    ><span class="status">{{ l.status }}</span>
+                    ><span>{{ l.next_installment_number ? ("#" + l.next_installment_number) : "—" }}</span>
                   </div>
                   <p *ngIf="!loans().length">
                     Aún no hay préstamos registrados.
