@@ -529,9 +529,19 @@ const LENDIX_ALERT = Swal.mixin({
                       <option value="DAILY">Diaria</option>
                     </select></label
                   ><label
+                    >Fecha de desembolso<input
+                      type="date"
+                      formControlName="disbursementDate"
+                      (change)="syncFirstDueDate()" /></label
+                  ><label
                     >Primera fecha<input
                       type="date"
                       formControlName="firstDueDate" /></label
+                  ><div class="loan-simulation" *ngIf="loanSimulation() as simulation">
+                    <div class="loan-simulation-head"><div><strong>Simulación del préstamo</strong><small>Se actualiza automáticamente con tus datos.</small></div><span>{{ money(simulation.totalDue) }}</span></div>
+                    <div class="loan-simulation-metrics"><div><small>Total de intereses</small><b>{{ money(simulation.totalInterest) }}</b></div><div><small>Cuota estimada</small><b>{{ money(simulation.installmentAmount) }}</b></div><div><small>Primer vencimiento</small><b>{{ simulation.firstDueDate }}</b></div></div>
+                    <div class="loan-simulation-schedule"><div class="loan-simulation-schedule-title">Cronograma estimado · {{ simulation.installments.length }} cuotas</div><div class="loan-simulation-row" *ngFor="let installment of simulation.installments"><span>Cuota {{ installment.number }}</span><span>{{ installment.dueDate }}</span><strong>{{ money(installment.amount) }}</strong></div></div>
+                  </div>
                   ><button
                     class="primary"
                     [class.is-loading]="savingLoan()"
@@ -2191,17 +2201,53 @@ export class AppComponent {
   }
   syncFirstDueDate() {
     const frequency = this.loanForm.controls.paymentFrequency.value;
-    const base = new Date(
-      (this.loanForm.controls.disbursementDate.value ||
-        new Date().toISOString().slice(0, 10)) + "T12:00:00",
-    );
+    this.loanForm.patchValue({
+      firstDueDate: this.calculateFirstDueDate(
+        this.loanForm.controls.disbursementDate.value || new Date().toISOString().slice(0, 10),
+        frequency,
+      ),
+    });
+  }
+  calculateFirstDueDate(baseDate: string, frequency: string) {
+    const base = new Date(baseDate + "T12:00:00");
     if (frequency === "DAILY") base.setDate(base.getDate() + 1);
     else if (frequency === "WEEKLY") base.setDate(base.getDate() + 7);
     else if (frequency === "BIWEEKLY") base.setDate(base.getDate() + 14);
     else base.setMonth(base.getMonth() + 1);
-    this.loanForm.patchValue({
-      firstDueDate: base.toISOString().slice(0, 10),
+    return base.toISOString().slice(0, 10);
+  }
+  loanSimulation() {
+    const value = this.loanForm.getRawValue();
+    const principal = Number(value.principal);
+    const rate = Number(value.interestRate);
+    const termCount = Number(value.termCount);
+    if (!Number.isFinite(principal) || principal <= 0 || !Number.isFinite(rate) || rate < 0 || !Number.isInteger(termCount) || termCount < 1 || !value.firstDueDate) return null;
+
+    const frequency = value.paymentFrequency || "MONTHLY";
+    const totalInterestAtRate = principal * rate / 100;
+    const frequencyFactor = frequency === "WEEKLY" ? 0.25 : frequency === "BIWEEKLY" ? 0.5 : frequency === "DAILY" ? 1 / 30 : 1;
+    const totalInterest = value.ratePeriod === "TOTAL"
+      ? totalInterestAtRate
+      : totalInterestAtRate * frequencyFactor * termCount;
+    const totalDue = principal + totalInterest;
+    const installmentAmount = totalDue / termCount;
+    const firstDue = new Date(value.firstDueDate + "T12:00:00");
+    const installments = Array.from({ length: termCount }, (_, index) => {
+      const dueDate = new Date(firstDue);
+      this.addLoanFrequency(dueDate, frequency, index);
+      return {
+        number: index + 1,
+        dueDate: dueDate.toISOString().slice(0, 10),
+        amount: installmentAmount,
+      };
     });
+    return { totalInterest, totalDue, installmentAmount, firstDueDate: installments[0]?.dueDate || value.firstDueDate, installments };
+  }
+  private addLoanFrequency(date: Date, frequency: string, offset: number) {
+    if (frequency === "DAILY") date.setDate(date.getDate() + offset);
+    else if (frequency === "WEEKLY") date.setDate(date.getDate() + offset * 7);
+    else if (frequency === "BIWEEKLY") date.setDate(date.getDate() + offset * 14);
+    else date.setMonth(date.getMonth() + offset);
   }
   onPaymentLoanChange(id: string) {
     if (!id) {
@@ -2810,14 +2856,20 @@ export class AppComponent {
       html:
         '<select id="edit-frequency" class="swal2-select"><option value="WEEKLY">Semanal</option><option value="MONTHLY">Mensual</option><option value="DAILY">Diaria</option><option value="BIWEEKLY">Quincenal</option></select><select id="edit-term-count" class="swal2-select"><option value="1">1 cuota</option><option value="2">2 cuotas</option><option value="3">3 cuotas</option><option value="4">4 cuotas</option><option value="6">6 cuotas</option><option value="8">8 cuotas</option><option value="10">10 cuotas</option><option value="12">12 cuotas</option></select><select id="edit-rate-period" class="swal2-select"><option value="MONTHLY">Tasa por período</option><option value="TOTAL">Tasa total del préstamo (una vez)</option></select><label style="display:block;text-align:left;margin:14px 20px 4px;font-weight:600">Primera fecha de pago</label><input id="edit-first-due-date" type="date" class="swal2-input" style="width:calc(100% - 40px);margin:0 20px" />',
       didOpen: () => {
-        (document.getElementById("edit-frequency") as HTMLSelectElement).value =
-          loan.payment_frequency || "MONTHLY";
+        const frequency = document.getElementById("edit-frequency") as HTMLSelectElement;
+        frequency.value = loan.payment_frequency || "MONTHLY";
         (document.getElementById("edit-term-count") as HTMLSelectElement).value =
           String(loan.term_count || 1);
         (document.getElementById("edit-rate-period") as HTMLSelectElement).value =
           loan.rate_period || "MONTHLY";
-        (document.getElementById("edit-first-due-date") as HTMLInputElement).value =
-          loan.first_due_date || new Date().toISOString().slice(0, 10);
+        const firstDueDate = document.getElementById("edit-first-due-date") as HTMLInputElement;
+        firstDueDate.value = loan.first_due_date || new Date().toISOString().slice(0, 10);
+        frequency.addEventListener("change", () => {
+          firstDueDate.value = this.calculateFirstDueDate(
+            loan.disbursement_date || new Date().toISOString().slice(0, 10),
+            frequency.value,
+          );
+        });
       },
       preConfirm: () => ({
         frequency: (document.getElementById("edit-frequency") as HTMLSelectElement).value,
