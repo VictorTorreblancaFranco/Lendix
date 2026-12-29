@@ -2808,10 +2808,12 @@ export class AppComponent {
     LENDIX_ALERT.fire({
       title: "Editar préstamo",
       html:
-        '<select id="edit-frequency" class="swal2-select"><option value="WEEKLY">Semanal</option><option value="MONTHLY">Mensual</option><option value="DAILY">Diaria</option><option value="BIWEEKLY">Quincenal</option></select><select id="edit-rate-period" class="swal2-select"><option value="MONTHLY">Tasa por período</option><option value="TOTAL">30% total del préstamo</option></select><label style="display:block;text-align:left;margin:14px 20px 4px;font-weight:600">Primera fecha de pago</label><input id="edit-first-due-date" type="date" class="swal2-input" style="width:calc(100% - 40px);margin:0 20px" />',
+        '<select id="edit-frequency" class="swal2-select"><option value="WEEKLY">Semanal</option><option value="MONTHLY">Mensual</option><option value="DAILY">Diaria</option><option value="BIWEEKLY">Quincenal</option></select><select id="edit-term-count" class="swal2-select"><option value="1">1 cuota</option><option value="2">2 cuotas</option><option value="3">3 cuotas</option><option value="4">4 cuotas</option><option value="6">6 cuotas</option><option value="8">8 cuotas</option><option value="10">10 cuotas</option><option value="12">12 cuotas</option></select><select id="edit-rate-period" class="swal2-select"><option value="MONTHLY">Tasa por período</option><option value="TOTAL">Tasa total del préstamo (una vez)</option></select><label style="display:block;text-align:left;margin:14px 20px 4px;font-weight:600">Primera fecha de pago</label><input id="edit-first-due-date" type="date" class="swal2-input" style="width:calc(100% - 40px);margin:0 20px" />',
       didOpen: () => {
         (document.getElementById("edit-frequency") as HTMLSelectElement).value =
           loan.payment_frequency || "MONTHLY";
+        (document.getElementById("edit-term-count") as HTMLSelectElement).value =
+          String(loan.term_count || 1);
         (document.getElementById("edit-rate-period") as HTMLSelectElement).value =
           loan.rate_period || "MONTHLY";
         (document.getElementById("edit-first-due-date") as HTMLInputElement).value =
@@ -2819,6 +2821,7 @@ export class AppComponent {
       },
       preConfirm: () => ({
         frequency: (document.getElementById("edit-frequency") as HTMLSelectElement).value,
+        termCount: Number((document.getElementById("edit-term-count") as HTMLSelectElement).value),
         ratePeriod: (document.getElementById("edit-rate-period") as HTMLSelectElement).value,
         firstDueDate: (document.getElementById("edit-first-due-date") as HTMLInputElement).value,
       }),
@@ -2837,7 +2840,7 @@ export class AppComponent {
         principal: Number(loan.principal),
         interestRate: Number(loan.interest_rate || 30),
         ratePeriod: result.value.ratePeriod,
-        termCount: Number(loan.term_count || 1),
+        termCount: result.value.termCount,
         paymentFrequency: result.value.frequency,
         firstDueDate: result.value.firstDueDate,
       };
@@ -2853,13 +2856,14 @@ export class AppComponent {
             showConfirmButton: false,
           });
         },
-        error: (e) =>
+        error: (e) => {
+          const detail = typeof e?.error === "string" ? e.error : e?.error?.message || e?.message;
           LENDIX_ALERT.fire(
             "No se pudo editar",
-            e?.error?.message ||
-              "Solo se pueden editar préstamos sin pagos registrados.",
+            detail || `La actualización fue rechazada (HTTP ${e?.status || "desconocido"}).`,
             "error",
-          ),
+          );
+        },
       });
     });
   }

@@ -66,6 +66,7 @@ public class SecurityConfig {
                 "/api/v1/payments/*/method",
                 "/api/v1/payments/*/reverse");
         var customerUpdatePath = ServerWebExchangeMatchers.pathMatchers(HttpMethod.PUT, "/api/v1/customers/*");
+        var loanUpdatePath = ServerWebExchangeMatchers.pathMatchers(HttpMethod.PUT, "/api/v1/loans/*");
         var customerCreatePath = ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/v1/customers");
         var groupCreatePath = ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/v1/group-loans");
         var loanCreatePath = ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/v1/loans");
@@ -73,7 +74,9 @@ public class SecurityConfig {
         var csrfExemptPaths = (org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher) exchange ->
                 disbursementPaths.matches(exchange).flatMap(first -> first.isMatch()
                         ? org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher.MatchResult.match()
-                        : customerUpdatePath.matches(exchange).flatMap(update -> update.isMatch()
+                                : customerUpdatePath.matches(exchange).flatMap(update -> update.isMatch()
+                                ? org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher.MatchResult.match()
+                                : loanUpdatePath.matches(exchange).flatMap(loanUpdate -> loanUpdate.isMatch()
                                 ? org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher.MatchResult.match()
                                 : customerCreatePath.matches(exchange).flatMap(create -> create.isMatch()
                                         ? org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher.MatchResult.match()
@@ -81,7 +84,7 @@ public class SecurityConfig {
                                                 ? org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher.MatchResult.match()
                                                 : loanCreatePath.matches(exchange).flatMap(loan -> loan.isMatch()
                                                         ? org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher.MatchResult.match()
-                                                        : expenseCreatePath.matches(exchange))))));
+                                                        : expenseCreatePath.matches(exchange)))))));
         return http
                 .csrf(csrf -> csrf.csrfTokenRepository(new WebSessionServerCsrfTokenRepository())
                         .requireCsrfProtectionMatcher(exchange -> csrfExemptPaths.matches(exchange)
