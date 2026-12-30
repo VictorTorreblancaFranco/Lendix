@@ -70,7 +70,7 @@ public class SecurityConfig {
         var customerCreatePath = ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/v1/customers");
         var groupCreatePath = ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/v1/group-loans");
         var loanCreatePath = ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/v1/loans", "/api/v1/loans/simulate");
-        var expenseCreatePath = ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/v1/expenses");
+        var expenseCreatePath = ServerWebExchangeMatchers.pathMatchers(HttpMethod.POST, "/api/v1/expenses", "/api/v1/cash/closing");
         var csrfExemptPaths = (org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher) exchange ->
                 disbursementPaths.matches(exchange).flatMap(first -> first.isMatch()
                         ? org.springframework.security.web.server.util.matcher.ServerWebExchangeMatcher.MatchResult.match()

@@ -139,6 +139,10 @@ const LENDIX_ALERT = Swal.mixin({
               (click)="navigate('expenses')"
               >▣ &nbsp;Gastos</a
             ><a
+              [class.active]="section() === 'cash-closing'"
+              (click)="navigate('cash-closing')"
+              >◫ &nbsp;Cierre de caja</a
+            ><a
               [class.active]="section() === 'bank-loan'"
               (click)="navigate('bank-loan'); loadBankLoan()"
               >▣ &nbsp;Préstamo bancario</a
@@ -721,7 +725,7 @@ const LENDIX_ALERT = Swal.mixin({
             </section>
             <section *ngSwitchCase="'owner-loans'" class="module">
               <div class="heading"><div><small>SOLO PROPIETARIOS</small><h1>Préstamos sin intereses</h1><p>Victor y Marcos Eduardo aparecen aquí aunque no tengan préstamos activos.</p></div><button class="primary" (click)="showOwnerLoan.set(true)">＋ Nuevo préstamo</button></div>
-              <section class="panel owner-loans-panel"><div *ngIf="showOwnerLoan()" class="form-modal-backdrop" (click)="showOwnerLoan.set(false)"><section class="form-modal-card" (click)="$event.stopPropagation()"><div class="form-modal-head"><div><small>SOLO PROPIETARIOS</small><h2>Nuevo préstamo sin intereses</h2><p>Registra un abono libre para Victor o Marcos Eduardo.</p></div><button type="button" class="modal-close" aria-label="Cerrar" (click)="showOwnerLoan.set(false)">×</button></div><form [formGroup]="ownerLoanForm" (ngSubmit)="createOwnerLoan()" class="form-grid"><label>Propietario<select formControlName="customerId"><option value="">Selecciona propietario</option><option *ngFor="let c of ownerCustomers()" [value]="c.id">{{c.full_name}}</option></select></label><label>Monto<input type="number" min="1" formControlName="principal"></label><label>Cuotas<input type="number" min="1" formControlName="termCount"></label><label>Frecuencia<select formControlName="paymentFrequency"><option value="MONTHLY">Mensual</option><option value="WEEKLY">Semanal</option><option value="DAILY">Diaria</option></select></label><label>Primera fecha<input type="date" formControlName="firstDueDate"></label><button class="primary" [disabled]="ownerLoanForm.invalid || savingOwnerLoan()">{{ savingOwnerLoan() ? 'Guardando...' : 'Crear préstamo sin intereses' }}</button></form></section></div><h2>Propietarios</h2><p>Solo Victor Torreblanca y Marcos Eduardo Torreblanca Franco · interés 0%</p><div class="table"><div class="row head"><span>Propietario</span><span>Capital</span><span>Saldo</span><span>Estado</span></div><div class="row" *ngFor="let l of ownerRows()"><span>{{l.full_name}}</span><span>{{money(l.principal)}}</span><span>{{money(l.outstanding_principal)}}</span><span class="status">{{ l.status === 'SIN PRÉSTAMO' ? 'SIN PRÉSTAMO' : ('0% · ' + l.status) }}</span></div></div></section>
+              <section class="panel owner-loans-panel"><div *ngIf="showOwnerLoan()" class="form-modal-backdrop" (click)="showOwnerLoan.set(false)"><section class="form-modal-card" (click)="$event.stopPropagation()"><div class="form-modal-head"><div><small>SOLO PROPIETARIOS</small><h2>Registrar préstamo del propietario</h2><p>Este registro es solo para controlar una deuda interna sin intereses.</p></div><button type="button" class="modal-close" aria-label="Cerrar" (click)="showOwnerLoan.set(false)">×</button></div><form [formGroup]="ownerLoanForm" (ngSubmit)="createOwnerLoan()" class="form-grid"><label>Propietario<select formControlName="customerId"><option value="">Selecciona propietario</option><option *ngFor="let c of ownerCustomers()" [value]="c.id">{{c.full_name}}</option></select></label><label>Monto<input type="number" min="1" formControlName="principal"></label><label>Fecha del registro<input type="date" formControlName="firstDueDate"></label><button class="primary" [disabled]="ownerLoanForm.invalid || savingOwnerLoan()">{{ savingOwnerLoan() ? 'Guardando...' : 'Registrar deuda interna' }}</button></form></section></div><h2>Propietarios</h2><p>Solo Victor Torreblanca y Marcos Eduardo Torreblanca Franco · interés 0%</p><div class="table"><div class="row head"><span>Propietario</span><span>Capital</span><span>Saldo</span><span>Estado</span></div><div class="row" *ngFor="let l of ownerRows()"><span>{{l.full_name}}</span><span>{{money(l.principal)}}</span><span>{{money(l.outstanding_principal)}}</span><span class="status">{{ l.status === 'SIN PRÉSTAMO' ? 'SIN PRÉSTAMO' : ('0% · ' + l.status) }}</span></div></div></section>
             </section>
             <section *ngSwitchCase="'capital'" class="module">
               <div class="heading">
@@ -829,6 +833,15 @@ const LENDIX_ALERT = Swal.mixin({
                 <div class="table"><div class="row head"><span>Título</span><span>Descripción</span><span>Monto</span><span>Fecha</span></div><div class="row" *ngFor="let item of expenses()"><span>{{ item.title }}</span><span>{{ item.description || '—' }}</span><span>{{ money(item.amount) }}</span><span>{{ item.expense_date }}</span></div><p *ngIf="!expenses().length">Aún no hay gastos registrados.</p></div>
               </section>
             </section>
+            <section *ngSwitchCase="'cash-closing'" class="module">
+              <div class="heading"><div><small>CONTROL DIARIO</small><h1>Cierre de caja</h1><p>Compara lo que debería haber en caja con el dinero real contado.</p></div></div>
+              <section class="panel cash-closing-panel">
+                <div class="cash-closing-date"><label>Fecha del cierre<input type="date" [value]="cashClosingDate()" (change)="cashClosingDate.set($any($event.target).value); loadCashClosing()"></label><button class="secondary" type="button" (click)="loadCashClosing()">↻ Actualizar</button></div>
+                <div *ngIf="cashClosing() as closing" class="cash-closing-summary"><div><small>Saldo inicial</small><strong>{{ money(closing.openingBalance) }}</strong></div><div><small>Entradas</small><strong class="positive-value">{{ money(closing.inflows) }}</strong></div><div><small>Salidas</small><strong>{{ money(closing.outflows) }}</strong></div><div><small>Saldo esperado</small><strong>{{ money(closing.expectedBalance) }}</strong></div></div>
+                <form [formGroup]="cashClosingForm" (ngSubmit)="saveCashClosing()" class="cash-closing-form"><label>Saldo real contado<div class="money-field"><span>S/</span><input type="number" min="0" step="0.01" formControlName="actualBalance" placeholder="0.00"></div></label><label>Observación<textarea formControlName="notes" placeholder="Ej. faltaron S/ 10 por movilidad"></textarea></label><button class="primary" [disabled]="cashClosingForm.invalid || savingCashClosing()">{{ savingCashClosing() ? 'Guardando...' : 'Cerrar caja del día' }}</button></form>
+                <div *ngIf="cashClosing()?.actualBalance !== null && cashClosing()?.actualBalance !== undefined" class="cash-closing-result" [class.cash-closing-difference]="cashClosing()?.difference !== 0"><strong>Diferencia registrada: {{ money(cashClosing()?.difference || 0) }}</strong><span>{{ cashClosing()?.difference === 0 ? 'La caja coincide.' : 'Revisa esta diferencia antes de continuar.' }}</span></div>
+              </section>
+            </section>
             <section *ngSwitchCase="'bank-loan'" class="module bank-loan-module">
               <div class="heading bank-loan-page-heading">
                 <div><small>OBLIGACIONES FINANCIERAS</small><h1>Préstamos bancarios</h1><p>Organiza cada deuda por separado y controla cuánto has pagado y cuánto falta.</p></div>
@@ -871,7 +884,7 @@ const LENDIX_ALERT = Swal.mixin({
                     <span>{{ l.full_name }}</span
                     ><span>{{ money(l.principal) }}</span
                     ><span>{{ money(l.total_due) }}</span
-                    ><span class="status paid-status">LIQUIDADO</span>
+                    ><span class="status" [class.paid-status]="l.status === 'PAID'" [class.inactive-status]="l.status === 'CANCELLED'">{{ l.status === 'CANCELLED' ? 'CANCELADO' : 'LIQUIDADO' }}</span>
                   </div>
                   <p *ngIf="!history().length">
                     Aún no hay préstamos liquidados.
@@ -1053,6 +1066,8 @@ export class AppComponent {
   paymentHistory = signal<any[]>([]);
   capitalContributions = signal<any[]>([]);
   expenses = signal<any[]>([]);
+  cashClosing = signal<any>(null);
+  cashClosingDate = signal(new Date().toISOString().slice(0, 10));
   capitalSummary = signal<any[]>([]);
   reportCustomerId = signal("");
   reportLoanId = signal("");
@@ -1079,6 +1094,7 @@ export class AppComponent {
   savingCapital = signal(false);
   savingBankLoan = signal(false);
   savingExpense = signal(false);
+  savingCashClosing = signal(false);
   loanError = signal("");
   loanSimulationResult = signal<any>(null);
   loanSimulationLoading = signal(false);
@@ -1162,6 +1178,10 @@ export class AppComponent {
     description: [""],
     amount: [null as any, [Validators.required, Validators.min(0.01)]],
     expenseDate: [new Date().toISOString().slice(0, 10), [Validators.required]],
+  });
+  cashClosingForm = this.fb.nonNullable.group({
+    actualBalance: [null as any, [Validators.required, Validators.min(0)]],
+    notes: [""],
   });
   constructor() {
     window.addEventListener("lendix:session-expired", () => {
@@ -1338,6 +1358,10 @@ export class AppComponent {
   loadSection(section: string) {
     if (section === "expenses") {
       this.loadExpenses();
+      return;
+    }
+    if (section === "cash-closing") {
+      this.loadCashClosing();
       return;
     }
     if (section === "customers") {
@@ -2562,6 +2586,31 @@ export class AppComponent {
     this.http.get<any[]>("/api/v1/expenses").subscribe({
       next: (rows) => this.expenses.set(rows || []),
       error: () => this.expenses.set([]),
+    });
+  }
+  loadCashClosing() {
+    this.http.get<any>("/api/v1/cash/closing?date=" + encodeURIComponent(this.cashClosingDate())).subscribe({
+      next: (summary) => {
+        this.cashClosing.set(summary);
+        this.cashClosingForm.patchValue({ actualBalance: summary.actualBalance ?? null });
+      },
+      error: () => this.cashClosing.set(null),
+    });
+  }
+  saveCashClosing() {
+    if (this.cashClosingForm.invalid || this.savingCashClosing()) return;
+    this.savingCashClosing.set(true);
+    this.http.post<any>("/api/v1/cash/closing", { closingDate: this.cashClosingDate(), ...this.cashClosingForm.getRawValue() }).subscribe({
+      next: (saved) => {
+        this.savingCashClosing.set(false);
+        this.loadCashClosing();
+        this.load();
+        LENDIX_ALERT.fire("Caja cerrada", "Se guardó el cierre diario y su diferencia.", "success");
+      },
+      error: (e) => {
+        this.savingCashClosing.set(false);
+        LENDIX_ALERT.fire("No se pudo cerrar la caja", this.apiErrorMessage(e) || "Revisa el saldo real.", "error");
+      },
     });
   }
   totalExpenses() {

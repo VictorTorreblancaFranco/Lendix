@@ -22,9 +22,10 @@ public class LoanTermsCalculator {
         BigDecimal interestPerInstallment = "TOTAL".equals(period)
                 ? totalInterest.divide(BigDecimal.valueOf(termCount), 2, RoundingMode.HALF_UP)
                 : totalInterest.multiply(factor).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal totalDue = principal.add("TOTAL".equals(period)
-                ? totalInterest : interestPerInstallment.multiply(BigDecimal.valueOf(termCount)));
-        return new LoanTerms(period, frequency, interestPerInstallment, totalInterest, totalDue);
+        BigDecimal effectiveTotalInterest = "TOTAL".equals(period)
+                ? totalInterest : interestPerInstallment.multiply(BigDecimal.valueOf(termCount));
+        BigDecimal totalDue = principal.add(effectiveTotalInterest);
+        return new LoanTerms(period, frequency, interestPerInstallment, effectiveTotalInterest, totalDue);
     }
 
     public LocalDate dueDate(LocalDate firstDueDate, String frequency, int offset) {

@@ -138,7 +138,7 @@ public class LendixApiController {
                 .flatMap(existing -> db.sql("SELECT COUNT(*) AS paid FROM installments WHERE loan_id=:id AND amount_paid>0").bind("id", id).fetch().one()
                         .flatMap(count -> ((Number) count.get("paid")).longValue() > 0
                                 ? Mono.<Map<String,Object>>error(new ResponseStatusException(HttpStatus.CONFLICT, "No se puede editar un préstamo que ya tiene pagos"))
-                                : db.sql("UPDATE loans SET principal=:principal,interest_rate=:rate,rate_period=:period,term_count=:terms,payment_frequency=:frequency,first_due_date=:firstDue,total_due=:total,outstanding_principal=:principal,notes=:notes,updated_at=now(),version=version+1 WHERE id=:id").bind("principal", r.principal()).bind("rate", r.interestRate()).bind("period", ratePeriod).bind("terms", r.termCount()).bind("frequency", frequency).bind("firstDue", r.firstDueDate()).bind("total", total).bind("notes", r.notes() == null ? "" : r.notes()).bind("id", id).fetch().rowsUpdated().then(db.sql("DELETE FROM installments WHERE loan_id=:id").bind("id", id).fetch().rowsUpdated()).then(createInstallments(Map.of("id", id), new LoanRequest(null, r.principal(), r.interestRate(), ratePeriod, r.termCount(), frequency, null, r.firstDueDate(), r.notes(), null), interest)).then(db.sql("SELECT l.id,c.full_name,l.principal,l.interest_rate,l.rate_period,l.term_count,l.payment_frequency,l.total_due,l.outstanding_principal,l.status FROM loans l JOIN customers c ON c.id=l.customer_id WHERE l.id=:id").bind("id", id).fetch().one())));
+                                : db.sql("UPDATE loans SET principal=:principal,interest_rate=:rate,rate_period=:period,term_count=:terms,payment_frequency=:frequency,first_due_date=:firstDue,total_due=:total,outstanding_principal=:principal,notes=:notes,updated_at=now(),version=version+1 WHERE id=:id").bind("principal", r.principal()).bind("rate", r.interestRate()).bind("period", ratePeriod).bind("terms", r.termCount()).bind("frequency", frequency).bind("firstDue", r.firstDueDate()).bind("total", total).bind("notes", r.notes() == null ? "" : r.notes()).bind("id", id).fetch().rowsUpdated().then(db.sql("DELETE FROM installments WHERE loan_id=:id").bind("id", id).fetch().rowsUpdated()).then(createInstallments(Map.of("id", id), new LoanRequest(null, r.principal(), r.interestRate(), ratePeriod, r.termCount(), frequency, null, r.firstDueDate(), r.notes(), null), interest)).then(db.sql("INSERT INTO audit_log(action,entity_type,entity_id,details) VALUES('UPDATE','LOAN',:id,:details)").bind("id", id).bind("details", "Préstamo editado: " + r.termCount() + " cuotas " + frequency).fetch().rowsUpdated()).then(db.sql("SELECT l.id,c.full_name,l.principal,l.interest_rate,l.rate_period,l.term_count,l.payment_frequency,l.total_due,l.outstanding_principal,l.status FROM loans l JOIN customers c ON c.id=l.customer_id WHERE l.id=:id").bind("id", id).fetch().one())));
         return tx.transactional(flow);
     }
 
@@ -160,9 +160,7 @@ public class LendixApiController {
                             Integer terms = ((Number) loan.get("term_count")).intValue();
                             String frequency = String.valueOf(loan.get("payment_frequency"));
                             String ratePeriod = String.valueOf(loan.get("rate_period"));
-                            BigDecimal totalInterest = newPrincipal.multiply(rate).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
-                            BigDecimal factor = switch (frequency.toUpperCase()) { case "WEEKLY" -> BigDecimal.valueOf(0.25); case "BIWEEKLY" -> BigDecimal.valueOf(0.5); case "DAILY" -> BigDecimal.ONE.divide(BigDecimal.valueOf(30), 6, java.math.RoundingMode.HALF_UP); default -> BigDecimal.ONE; };
-                            BigDecimal newTotal = newPrincipal.add("TOTAL".equalsIgnoreCase(ratePeriod) ? totalInterest : totalInterest.multiply(factor).setScale(2, java.math.RoundingMode.HALF_UP).multiply(BigDecimal.valueOf(terms)));
+                            BigDecimal newTotal = loanTerms.calculate(newPrincipal, rate, ratePeriod, terms, frequency).totalDue();
                             BigDecimal totalPaid = items.stream().map(i -> (BigDecimal) i.get("amount_paid")).reduce(BigDecimal.ZERO, BigDecimal::add);
                             BigDecimal principalPaid = items.stream().map(i -> (BigDecimal) i.get("principal_paid")).reduce(BigDecimal.ZERO, BigDecimal::add);
                             BigDecimal newOutstandingPrincipal = ((BigDecimal) loan.get("outstanding_principal")).add(r.amount());
@@ -263,10 +261,22 @@ public class LendixApiController {
     public Mono<Map<String,Object>> earlySettlement(@PathVariable UUID id) { return db.sql("SELECT id,outstanding_principal,interest_rate FROM loans WHERE id=:id").bind("id",id).fetch().one().map(l -> { BigDecimal principal=(BigDecimal)l.get("outstanding_principal"); BigDecimal rate=(BigDecimal)l.get("interest_rate"); BigDecimal interest=principal.multiply(rate).divide(BigDecimal.valueOf(100)); return Map.of("loanId",id,"principal",principal,"estimatedInterest",interest,"estimatedTotal",principal.add(interest)); }); }
 
     @PostMapping("/loans/{id}/early-settlement")
-    public Mono<Map<String,Object>> settleLoan(@PathVariable UUID id) { return db.sql("UPDATE loans SET outstanding_principal=0,status='PAID',updated_at=now() WHERE id=:id AND status IN ('ACTIVE','OVERDUE') RETURNING id,status,outstanding_principal").bind("id",id).fetch().one().switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,"El préstamo ya está cerrado o no existe"))); }
+    public Mono<Map<String,Object>> settleLoan(@PathVariable UUID id) {
+        return db.sql("UPDATE loans SET outstanding_principal=0,status='PAID',updated_at=now() WHERE id=:id AND status IN ('ACTIVE','OVERDUE') RETURNING id,status,outstanding_principal")
+                .bind("id",id).fetch().one()
+                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,"El préstamo ya está cerrado o no existe")))
+                .flatMap(updated -> db.sql("INSERT INTO audit_log(action,entity_type,entity_id,details) VALUES('CLOSE','LOAN',:id,:details)")
+                        .bind("id", id).bind("details", "Préstamo liquidado anticipadamente").fetch().rowsUpdated().thenReturn(updated));
+    }
 
     @PostMapping("/loans/{id}/cancel")
-    public Mono<Map<String,Object>> cancelLoan(@PathVariable UUID id) { return db.sql("UPDATE loans SET status='CANCELLED',updated_at=now() WHERE id=:id AND status IN ('ACTIVE','OVERDUE') RETURNING id,status,outstanding_principal").bind("id",id).fetch().one().switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,"El préstamo ya está cerrado o no existe"))); }
+    public Mono<Map<String,Object>> cancelLoan(@PathVariable UUID id) {
+        return db.sql("UPDATE loans SET status='CANCELLED',updated_at=now() WHERE id=:id AND status IN ('ACTIVE','OVERDUE') RETURNING id,status,outstanding_principal")
+                .bind("id",id).fetch().one()
+                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,"El préstamo ya está cerrado o no existe")))
+                .flatMap(updated -> db.sql("INSERT INTO audit_log(action,entity_type,entity_id,details) VALUES('CANCEL','LOAN',:id,:details)")
+                        .bind("id", id).bind("details", "Préstamo cancelado").fetch().rowsUpdated().thenReturn(updated));
+    }
 
     @PostMapping("/loans/{id}/renew")
     public Mono<Map<String,Object>> renew(@PathVariable UUID id, @Valid @RequestBody RenewalRequest r) { return db.sql("INSERT INTO loan_events(loan_id,event_type,previous_due_date,new_due_date,charge,notes) SELECT id,'RENEWAL',first_due_date,:newDate,:charge,:notes FROM loans WHERE id=:id RETURNING *").bind("id",id).bind("newDate",r.newDueDate()).bind("charge",r.charge()==null?BigDecimal.ZERO:r.charge()).bind("notes",r.notes()).fetch().one().flatMap(event -> db.sql("UPDATE loans SET status='ACTIVE', first_due_date=:newDate, updated_at=now() WHERE id=:id").bind("id",id).bind("newDate",r.newDueDate()).fetch().rowsUpdated().thenReturn(event)); }
@@ -418,6 +428,77 @@ public class LendixApiController {
     public Flux<Map<String,Object>> cashMovements() { return db.sql("SELECT * FROM cash_movements ORDER BY created_at DESC").fetch().all(); }
     @PostMapping("/cash/movements")
     public Mono<Map<String,Object>> cashMovement(@Valid @RequestBody CashRequest r) { if(r.amount()==null||r.amount().signum()<=0)return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,"El importe debe ser positivo")); var query = db.sql("INSERT INTO cash_movements(movement_type,amount,source,reference_id,notes) VALUES(:type,:amount,:source,:reference,:notes) RETURNING *").bind("type",r.movementType()).bind("amount",r.amount()).bind("source",r.source()).bind("notes",r.notes()==null?"":r.notes()); query = r.referenceId()==null ? query.bindNull("reference", UUID.class) : query.bind("reference", r.referenceId()); return query.fetch().one(); }
+
+    @GetMapping("/cash/closing")
+    public Mono<Map<String, Object>> cashClosing(@RequestParam(required = false) LocalDate date) {
+        return cashClosingSummary(date == null ? LocalDate.now() : date);
+    }
+
+    @PostMapping("/cash/closing")
+    public Mono<Map<String, Object>> saveCashClosing(@Valid @RequestBody CashClosingRequest request) {
+        LocalDate date = request.closingDate() == null ? LocalDate.now() : request.closingDate();
+        if (request.actualBalance() == null || request.actualBalance().signum() < 0) {
+            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "El saldo real no puede ser negativo"));
+        }
+        return tx.transactional(cashClosingSummary(date).flatMap(summary -> {
+            BigDecimal expected = (BigDecimal) summary.get("expectedBalance");
+            BigDecimal difference = request.actualBalance().subtract(expected);
+            return db.sql("INSERT INTO cash_closings(closing_date,opening_balance,expected_balance,actual_balance,difference,notes) VALUES(:date,:opening,:expected,:actual,:difference,:notes) ON CONFLICT (closing_date) DO UPDATE SET opening_balance=EXCLUDED.opening_balance,expected_balance=EXCLUDED.expected_balance,actual_balance=EXCLUDED.actual_balance,difference=EXCLUDED.difference,notes=EXCLUDED.notes,created_at=now() RETURNING *")
+                    .bind("date", date).bind("opening", summary.get("openingBalance")).bind("expected", expected)
+                    .bind("actual", request.actualBalance()).bind("difference", difference)
+                    .bind("notes", request.notes() == null ? "" : request.notes().trim()).fetch().one()
+                    .flatMap(saved -> db.sql("INSERT INTO audit_log(action,entity_type,entity_id,details) VALUES('CLOSE','CASH',NULL,:details)")
+                            .bind("details", "Cierre de caja " + date + "; diferencia S/ " + difference).fetch().rowsUpdated().thenReturn(saved));
+        }));
+    }
+
+    private Mono<Map<String, Object>> cashClosingSummary(LocalDate date) {
+        String sql = """
+                WITH movement_totals AS (
+                    SELECT COALESCE(SUM(amount) FILTER (WHERE movement_type='INFLOW'),0) AS movement_inflows,
+                           COALESCE(SUM(amount) FILTER (WHERE movement_type='OUTFLOW'),0) AS movement_outflows
+                    FROM cash_movements WHERE created_at::date=:date
+                ), totals AS (
+                    SELECT
+                      COALESCE((SELECT SUM(amount) FROM payments WHERE reversed_at IS NULL AND paid_at=:date),0)
+                      + COALESCE((SELECT SUM(amount) FROM group_payments WHERE paid_at=:date),0)
+                      + movement_inflows AS inflows,
+                      COALESCE((SELECT SUM(principal) FROM loans WHERE disbursement_date=:date AND status<>'CANCELLED'),0)
+                      + COALESCE((SELECT SUM(amount) FROM group_members WHERE disbursed_at::date=:date),0)
+                      + COALESCE((SELECT SUM(amount_due) FROM bank_loan_installments WHERE paid_at=:date),0)
+                      + COALESCE((SELECT SUM(amount) FROM business_expenses WHERE expense_date=:date),0)
+                      + movement_outflows AS outflows
+                    FROM movement_totals
+                )
+                SELECT :date AS closingDate,
+                       COALESCE((SELECT actual_balance FROM cash_closings WHERE closing_date<:date ORDER BY closing_date DESC LIMIT 1),0) AS openingBalance,
+                       inflows, outflows,
+                       COALESCE((SELECT actual_balance FROM cash_closings WHERE closing_date=:date),NULL) AS actualBalance,
+                       COALESCE((SELECT expected_balance FROM cash_closings WHERE closing_date=:date),NULL) AS savedExpectedBalance,
+                       COALESCE((SELECT difference FROM cash_closings WHERE closing_date=:date),NULL) AS difference
+                FROM totals
+                """;
+        return db.sql(sql).bind("date", date).fetch().one().map(row -> {
+            BigDecimal opening = decimal(row.get("openingbalance"), row.get("openingBalance"));
+            BigDecimal inflows = decimal(row.get("inflows"));
+            BigDecimal outflows = decimal(row.get("outflows"));
+            BigDecimal expected = opening.add(inflows).subtract(outflows);
+            Map<String, Object> result = new HashMap<>();
+            result.put("closingDate", date);
+            result.put("openingBalance", opening);
+            result.put("inflows", inflows);
+            result.put("outflows", outflows);
+            result.put("expectedBalance", expected);
+            result.put("actualBalance", row.get("actualbalance"));
+            result.put("difference", row.get("difference"));
+            return result;
+        });
+    }
+
+    private BigDecimal decimal(Object... values) {
+        for (Object value : values) if (value instanceof BigDecimal amount) return amount;
+        return BigDecimal.ZERO;
+    }
 
     @GetMapping("/expenses")
     public Flux<Map<String,Object>> expenses() {
@@ -657,6 +738,7 @@ public class LendixApiController {
     public record ExtensionRequest(@NotNull LocalDate newDueDate, @Positive BigDecimal charge, @Size(max=500) String notes) {}
     public record RenewalRequest(@NotNull LocalDate newDueDate, @Positive BigDecimal charge, @Size(max=500) String notes) {}
     public record CashRequest(@NotBlank String movementType, @NotNull @Positive BigDecimal amount, @NotBlank String source, UUID referenceId, String notes) {}
+    public record CashClosingRequest(LocalDate closingDate, @NotNull BigDecimal actualBalance, String notes) {}
     public record ExpenseRequest(@NotBlank String title, String description, @NotNull @Positive BigDecimal amount, LocalDate expenseDate) {}
     public record NotificationRequest(@NotBlank String recipient, @NotBlank @Size(max=2000) String message, UUID referenceId) {}
     public record CapitalContributionRequest(@NotBlank String contributor, @NotNull @Positive BigDecimal amount, @NotNull LocalDate contributionDate, String notes) {}
