@@ -488,13 +488,14 @@ const LENDIX_ALERT = Swal.mixin({
                     >Capital solicitado
                     <div class="money-field">
                       <span>S/</span
-                      ><input
+                    ><input
                         type="number"
                         formControlName="principal"
                         placeholder="0.00"
+                        (input)="requestLoanSimulation()"
                       /></div></label
                   ><label
-                    >Tasa<select formControlName="interestRate">
+                    >Tasa<select formControlName="interestRate" (change)="requestLoanSimulation()">
                       <option [value]="10">10%</option>
                       <option [value]="15">15%</option>
                       <option [value]="20">20%</option>
@@ -504,12 +505,12 @@ const LENDIX_ALERT = Swal.mixin({
                       <option [value]="50">50%</option>
                     </select></label
                   ><label
-                    >Aplicación de tasa<select formControlName="ratePeriod">
+                    >Aplicación de tasa<select formControlName="ratePeriod" (change)="requestLoanSimulation()">
                       <option value="MONTHLY">Por período</option>
                       <option value="TOTAL">Total del préstamo (una vez)</option>
                     </select></label
                   ><label
-                    >Cuotas<select formControlName="termCount">
+                    >Cuotas<select formControlName="termCount" (change)="requestLoanSimulation()">
                       <option [value]="1">1</option>
                       <option [value]="2">2</option>
                       <option [value]="3">3</option>
@@ -522,7 +523,7 @@ const LENDIX_ALERT = Swal.mixin({
                   ><label
                     >Frecuencia<select
                       formControlName="paymentFrequency"
-                      (change)="syncFirstDueDate()"
+                      (change)="syncFirstDueDate(); requestLoanSimulation()"
                     >
                       <option value="MONTHLY">Mensual</option>
                       <option value="WEEKLY">Semanal</option>
@@ -532,13 +533,14 @@ const LENDIX_ALERT = Swal.mixin({
                     >Fecha de desembolso<input
                       type="date"
                       formControlName="disbursementDate"
-                      (change)="syncFirstDueDate()" /></label
+                      (change)="syncFirstDueDate(); requestLoanSimulation()" /></label
                   ><label
                     >Primera fecha<input
                       type="date"
-                      formControlName="firstDueDate" /></label
+                      formControlName="firstDueDate"
+                      (change)="requestLoanSimulation()" /></label
                   ><div class="loan-simulation" *ngIf="loanSimulation() as simulation">
-                    <div class="loan-simulation-head"><div><strong>Simulación del préstamo</strong><small>Se actualiza automáticamente con tus datos.</small></div><span>{{ money(simulation.totalDue) }}</span></div>
+                    <div class="loan-simulation-head"><div><strong>Simulación del préstamo</strong><small>{{ loanSimulationLoading() ? 'Calculando con el backend…' : 'Calculada por el backend.' }}</small></div><span>{{ money(simulation.totalDue) }}</span></div>
                     <div class="loan-simulation-metrics"><div><small>Total de intereses</small><b>{{ money(simulation.totalInterest) }}</b></div><div><small>Cuota estimada</small><b>{{ money(simulation.installmentAmount) }}</b></div><div><small>Primer vencimiento</small><b>{{ simulation.firstDueDate }}</b></div></div>
                     <div class="loan-simulation-schedule"><div class="loan-simulation-schedule-title">Cronograma estimado · {{ simulation.installments.length }} cuotas</div><div class="loan-simulation-row" *ngFor="let installment of simulation.installments"><span>Cuota {{ installment.number }}</span><span>{{ installment.dueDate }}</span><strong>{{ money(installment.amount) }}</strong></div></div>
                   </div>
@@ -1078,9 +1080,13 @@ export class AppComponent {
   savingBankLoan = signal(false);
   savingExpense = signal(false);
   loanError = signal("");
+  loanSimulationResult = signal<any>(null);
+  loanSimulationLoading = signal(false);
   selectedLoan = signal<any>(null);
   installments = signal<any[]>([]);
   private customerListRequest = 0;
+  private loanSimulationTimer?: ReturnType<typeof setTimeout>;
+  private loanSimulationRequest = 0;
   loanDetailLoading = signal(false);
   private loanDetailRequest = 0;
   loginForm = this.fb.nonNullable.group({
@@ -2141,6 +2147,7 @@ export class AppComponent {
     this.http.post("/api/v1/loans", payload).subscribe({
       next: () => {
         this.savingLoan.set(false);
+        this.loanSimulationResult.set(null);
         LENDIX_ALERT.fire(
           "Préstamo creado",
           "La operación se registró correctamente.",
@@ -2216,37 +2223,41 @@ export class AppComponent {
     return base.toISOString().slice(0, 10);
   }
   loanSimulation() {
+    return this.loanSimulationResult();
+  }
+  requestLoanSimulation() {
+    if (this.loanSimulationTimer) clearTimeout(this.loanSimulationTimer);
+    const requestId = ++this.loanSimulationRequest;
     const value = this.loanForm.getRawValue();
     const principal = Number(value.principal);
     const rate = Number(value.interestRate);
     const termCount = Number(value.termCount);
-    if (!Number.isFinite(principal) || principal <= 0 || !Number.isFinite(rate) || rate < 0 || !Number.isInteger(termCount) || termCount < 1 || !value.firstDueDate) return null;
-
-    const frequency = value.paymentFrequency || "MONTHLY";
-    const totalInterestAtRate = principal * rate / 100;
-    const frequencyFactor = frequency === "WEEKLY" ? 0.25 : frequency === "BIWEEKLY" ? 0.5 : frequency === "DAILY" ? 1 / 30 : 1;
-    const totalInterest = value.ratePeriod === "TOTAL"
-      ? totalInterestAtRate
-      : totalInterestAtRate * frequencyFactor * termCount;
-    const totalDue = principal + totalInterest;
-    const installmentAmount = totalDue / termCount;
-    const firstDue = new Date(value.firstDueDate + "T12:00:00");
-    const installments = Array.from({ length: termCount }, (_, index) => {
-      const dueDate = new Date(firstDue);
-      this.addLoanFrequency(dueDate, frequency, index);
-      return {
-        number: index + 1,
-        dueDate: dueDate.toISOString().slice(0, 10),
-        amount: installmentAmount,
-      };
-    });
-    return { totalInterest, totalDue, installmentAmount, firstDueDate: installments[0]?.dueDate || value.firstDueDate, installments };
-  }
-  private addLoanFrequency(date: Date, frequency: string, offset: number) {
-    if (frequency === "DAILY") date.setDate(date.getDate() + offset);
-    else if (frequency === "WEEKLY") date.setDate(date.getDate() + offset * 7);
-    else if (frequency === "BIWEEKLY") date.setDate(date.getDate() + offset * 14);
-    else date.setMonth(date.getMonth() + offset);
+    if (!Number.isFinite(principal) || principal <= 0 || !Number.isFinite(rate) || rate < 0 || !Number.isInteger(termCount) || termCount < 1 || !value.firstDueDate) {
+      this.loanSimulationResult.set(null);
+      return;
+    }
+    this.loanSimulationLoading.set(true);
+    this.loanSimulationTimer = setTimeout(() => {
+      this.http.post<any>("/api/v1/loans/simulate", {
+        principal,
+        interestRate: rate,
+        ratePeriod: value.ratePeriod,
+        termCount,
+        paymentFrequency: value.paymentFrequency,
+        firstDueDate: value.firstDueDate,
+      }).subscribe({
+        next: (simulation) => {
+          if (requestId !== this.loanSimulationRequest) return;
+          this.loanSimulationResult.set(simulation);
+          this.loanSimulationLoading.set(false);
+        },
+        error: () => {
+          if (requestId !== this.loanSimulationRequest) return;
+          this.loanSimulationResult.set(null);
+          this.loanSimulationLoading.set(false);
+        },
+      });
+    }, 300);
   }
   onPaymentLoanChange(id: string) {
     if (!id) {

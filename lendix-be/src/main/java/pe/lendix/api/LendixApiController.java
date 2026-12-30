@@ -61,6 +61,32 @@ public class LendixApiController {
         this.reportPdf = reportPdf;
     }
 
+    @PostMapping("/loans/simulate")
+    public Mono<Map<String, Object>> simulateLoan(@RequestBody LoanSimulationRequest r) {
+        if (r.principal() == null || r.principal().signum() <= 0 || r.interestRate() == null
+                || r.interestRate().signum() < 0 || r.termCount() == null || r.termCount() < 1
+                || r.termCount() > 365 || r.firstDueDate() == null) {
+            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Condiciones de simulación inválidas"));
+        }
+        String ratePeriod = r.ratePeriod() == null ? "MONTHLY" : r.ratePeriod().toUpperCase();
+        String frequency = r.paymentFrequency() == null ? "MONTHLY" : r.paymentFrequency().toUpperCase();
+        var terms = loanTerms.calculate(r.principal(), r.interestRate(), ratePeriod, r.termCount(), frequency);
+        var schedule = loanSchedule.calculate(r.principal(), terms.interestPerInstallment(), ratePeriod,
+                r.termCount(), r.firstDueDate(), frequency);
+        List<Map<String, Object>> installments = schedule.stream().map(item -> Map.<String, Object>of(
+                "number", item.number(),
+                "dueDate", item.dueDate(),
+                "principal", item.principalDue(),
+                "interest", item.interestDue(),
+                "amount", item.amountDue())).toList();
+        BigDecimal installmentAmount = installments.isEmpty() ? BigDecimal.ZERO : (BigDecimal) installments.get(0).get("amount");
+        return Mono.just(Map.of(
+                "totalInterest", terms.totalInterest(),
+                "totalDue", terms.totalDue(),
+                "installmentAmount", installmentAmount,
+                "installments", installments));
+    }
+
     @PostMapping("/loans")
     @ResponseStatus(HttpStatus.CREATED)
     public Mono<Map<String,Object>> createLoan(@Valid @RequestBody LoanRequest r) {
@@ -621,6 +647,7 @@ public class LendixApiController {
             """).fetch().all(); }
 
     public record LoanRequest(@NotNull UUID customerId, @NotNull @Positive BigDecimal principal, @NotNull BigDecimal interestRate, String ratePeriod, @NotNull Integer termCount, String paymentFrequency, LocalDate disbursementDate, @NotNull LocalDate firstDueDate, String notes, String requestId) {}
+    public record LoanSimulationRequest(BigDecimal principal, BigDecimal interestRate, String ratePeriod, Integer termCount, String paymentFrequency, LocalDate firstDueDate) {}
     public record LoanEditRequest(@NotNull @Positive BigDecimal principal, @NotNull BigDecimal interestRate, String ratePeriod, @NotNull Integer termCount, String paymentFrequency, @NotNull LocalDate firstDueDate, String notes) {}
     public record IncreasePrincipalRequest(@NotNull @Positive BigDecimal amount) {}
     public record PaymentRequest(@NotNull @Positive BigDecimal amount, LocalDate paidAt, String paymentMethod, String notes, UUID installmentId, String requestId) {}
